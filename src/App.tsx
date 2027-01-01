@@ -35,8 +35,21 @@ function loadInitialSettings(): BookSettings {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<BookSettings>;
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    const parsed = JSON.parse(raw) as Partial<BookSettings> | null;
+    if (!parsed || typeof parsed !== 'object') return DEFAULT_SETTINGS;
+    const formatId =
+      parsed.formatId && parsed.formatId in DEVICE_FORMATS
+        ? parsed.formatId
+        : DEFAULT_SETTINGS.formatId;
+    const paperTheme =
+      parsed.paperTheme === 'white' || parsed.paperTheme === 'paper' || parsed.paperTheme === 'night'
+        ? parsed.paperTheme
+        : DEFAULT_SETTINGS.paperTheme;
+    const fontFamily =
+      parsed.fontFamily === 'serif' || parsed.fontFamily === 'sans'
+        ? parsed.fontFamily
+        : DEFAULT_SETTINGS.fontFamily;
+    return { ...DEFAULT_SETTINGS, ...parsed, formatId, paperTheme, fontFamily };
   } catch {
     return DEFAULT_SETTINGS;
   }
