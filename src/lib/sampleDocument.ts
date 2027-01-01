@@ -1,0 +1,128 @@
+import type { ParsedDocument } from '@/src/types/document';
+
+export const SAMPLE_DOCUMENT: ParsedDocument = {
+  id: 'sample-quiet-reading',
+  title: 'The Architecture of Quiet Reading',
+  author: 'Claire Bennett',
+  fileName: 'the-architecture-of-quiet-reading.pdf',
+  fileSizeBytes: 248320,
+  sourcePageCount: 6,
+  extractedAt: '2027-01-01T00:00:00.000Z',
+  isSample: true,
+  blocks: [
+    {
+      id: 's-h1',
+      type: 'heading',
+      text: 'Chapter 1: Why Static Pages Fail Small Screens',
+      sourcePage: 1,
+    },
+    {
+      id: 's-p1',
+      type: 'paragraph',
+      text: 'Most PDF documents were born with a single destination in mind: an office printer humming beside a desk. Their coordinates are frozen in rigid inches and millimeters, locking every paragraph, margin, and footnote onto a sheet designed for two hands holding paper under ceiling light.',
+      sourcePage: 1,
+    },
+    {
+      id: 's-p2',
+      type: 'paragraph',
+      text: 'When that same file arrives on a phone screen during a morning commute, or opens inside a split window on a compact laptop, the illusion of permanence breaks down. Readers pinch outward, drag horizontally across every sentence, and lose the quiet rhythm that makes long-form reading feel effortless.',
+      sourcePage: 1,
+    },
+    {
+      id: 's-q1',
+      type: 'quote',
+      text: '“A well-set book never asks you to notice its container. It dissolves into cadence, breath, and clear thought.”',
+      sourcePage: 1,
+    },
+    {
+      id: 's-p3',
+      type: 'paragraph',
+      text: 'Reflowing a document into true digital text frees the words from the original sheet. Broken line-end hyphens reunite. Awkward column breaks dissolve into coherent paragraphs. And once the prose exists cleanly again, it can be typeset anew for the exact screen sitting in front of you.',
+      sourcePage: 2,
+    },
+    {
+      id: 's-h2',
+      type: 'heading',
+      text: 'Chapter 2: Measure, Margin, and Breathing Room',
+      sourcePage: 2,
+    },
+    {
+      id: 's-p4',
+      type: 'paragraph',
+      text: 'Typographers have observed for centuries that the eye travels most comfortably along a line holding between fifty and seventy characters. On a tall phone display, a narrower margin allows crisp, legible type that keeps every line brisk without crowding the bezel.',
+      sourcePage: 2,
+    },
+    {
+      id: 's-p5',
+      type: 'paragraph',
+      text: 'Move upward to a tablet, and the ideal canvas shifts to the classic three-by-four proportion of a trade paperback. Generous top and bottom margins anchor the thumb while running page numbers offer quiet orientation through every chapter.',
+      sourcePage: 3,
+    },
+    {
+      id: 's-sub1',
+      type: 'subheading',
+      text: 'Designing for Widescreen Displays',
+      sourcePage: 3,
+    },
+    {
+      id: 's-p6',
+      type: 'paragraph',
+      text: 'Laptops and Mac desktops invite an entirely different posture. Rather than stretching sentences edge to edge across twenty-seven inches of glass, generous side margins gather the prose into a centered, luminous column surrounded by calm negative space.',
+      sourcePage: 3,
+    },
+    {
+      id: 's-p7',
+      type: 'paragraph',
+      text: 'This deliberate restraint reduces fatigue across multi-hour reading sessions. Each page feels closer to an archival monograph than a spreadsheet, preserving intellectual focus from the opening paragraph to the closing colophon.',
+      sourcePage: 4,
+    },
+    {
+      id: 's-h3',
+      type: 'heading',
+      text: 'Chapter 3: The Tactile Memory of Turning a Page',
+      sourcePage: 4,
+    },
+    {
+      id: 's-p8',
+      type: 'paragraph',
+      text: 'Endless vertical scrolling turns a fifty-page essay into a featureless corridor. It is remarkably difficult to recall whether a memorable passage appeared near the beginning or halfway through when everything simply slides upward into invisibility.',
+      sourcePage: 4,
+    },
+    {
+      id: 's-p9',
+      type: 'paragraph',
+      text: 'Paginated reading restores spatial memory. Each page forms a discrete visual landmark with a predictable top margin, a numbered folio, and a physical transition from right to left. Turning a leaf marks completion, giving the mind a brief pause to absorb what was just read.',
+      sourcePage: 5,
+    },
+    {
+      id: 's-q2',
+      type: 'quote',
+      text: '“To paginate is to give thought a room of its own, with four quiet walls and a clear threshold to the next.”',
+      sourcePage: 5,
+    },
+    {
+      id: 's-p10',
+      type: 'paragraph',
+      text: 'Whether you open your converted edition on a phone at dusk, a tablet beside a window, or a laptop at a library table, the words remain yours—cleanly structured, lightly framed, and ready to turn like a normal book.',
+      sourcePage: 6,
+    },
+    {
+      id: 's-h4',
+      type: 'heading',
+      text: 'Chapter 4: Preparing Your Own PDF Editions',
+      sourcePage: 6,
+    },
+    {
+      id: 's-p11',
+      type: 'paragraph',
+      text: 'Upload any text-based PDF from your computer or phone. Folio reads each page directly inside your browser, keeping private manuscripts, study notes, and reports entirely on your device without sending them to an external server.',
+      sourcePage: 6,
+    },
+    {
+      id: 's-p12',
+      type: 'paragraph',
+      text: 'Once extracted, switch between Phone, Tablet, Laptop, and Mac formats at any time to preview how every paragraph reflows. Open the Text Editor if you wish to refine headings, remove stray headers, or polish a quote. When everything feels right, download a crisp, freshly paginated PDF ready for your screen.',
+      sourcePage: 6,
+    },
+  ],
+};

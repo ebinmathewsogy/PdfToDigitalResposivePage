@@ -1,0 +1,6 @@
+{
+  "name": "Folio",
+  "description": "Extract clean digital text from any PDF, read it with tactile book page-flipping, and download responsive PDFs sized for Phone, Tablet, Laptop, and Mac.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
