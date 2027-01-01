@@ -157,14 +157,16 @@ export default function App() {
   const handleDownloadFormat = useCallback(
     (formatId: DeviceFormatId) => {
       if (!activeDoc) return;
-      try {
-        const result = exportResponsivePdf(activeDoc, settings, formatId);
-        const label = DEVICE_FORMATS[formatId].label;
-        showToast(`Downloaded ${result.fileName} (${label} · ${result.pageCount} pages).`);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'PDF generation failed.';
-        showToast(msg);
-      }
+      void (async () => {
+        try {
+          const result = await exportResponsivePdf(activeDoc, settings, formatId);
+          const label = DEVICE_FORMATS[formatId].label;
+          showToast(`Downloaded ${result.fileName} (${label} · ${result.pageCount} pages).`);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'PDF generation failed.';
+          showToast(msg);
+        }
+      })();
     },
     [activeDoc, settings, showToast]
   );
@@ -173,11 +175,9 @@ export default function App() {
     if (!activeDoc) return;
     DEVICE_FORMAT_LIST.forEach((fmt, idx) => {
       window.setTimeout(() => {
-        try {
-          exportResponsivePdf(activeDoc, settings, fmt.id);
-        } catch {
+        void exportResponsivePdf(activeDoc, settings, fmt.id).catch(() => {
           // Continue exporting remaining formats
-        }
+        });
       }, idx * 280);
     });
     showToast('Downloading Phone, Tablet, Laptop, and Mac PDF editions.');

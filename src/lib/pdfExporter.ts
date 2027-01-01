@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+import type { jsPDF } from 'jspdf';
 import {
   DEVICE_FORMATS,
   FONT_SCALE_FACTORS,
@@ -67,11 +67,12 @@ function addRunningElements(
  * Generates and downloads a real, reflowed PDF tailored to the exact physical
  * dimensions of Phone, Tablet, Laptop, or Mac displays.
  */
-export function exportResponsivePdf(
+export async function exportResponsivePdf(
   doc: ParsedDocument,
   settings: BookSettings,
   targetFormatId?: DeviceFormatId
-): { fileName: string; pageCount: number } {
+): Promise<{ fileName: string; pageCount: number }> {
+  const { jsPDF: JsPdfConstructor } = await import('jspdf');
   const formatId = targetFormatId ?? settings.formatId;
   const spec = DEVICE_FORMATS[formatId];
   const palette = PAPER_PALETTES[settings.paperTheme];
@@ -89,7 +90,7 @@ export function exportResponsivePdf(
   const topLimit = marginTop + (settings.showRunningHeader ? 3.5 : 0);
   const bottomLimit = spec.heightMm - marginBottom - (settings.showPageNumbers ? 3 : 0);
 
-  const pdf = new jsPDF({
+  const pdf = new JsPdfConstructor({
     orientation: spec.orientation,
     unit: 'mm',
     format: [spec.widthMm, spec.heightMm],
