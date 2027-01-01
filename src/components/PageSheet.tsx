@@ -186,6 +186,32 @@ export function PageSheet({
         }}
       >
         {page.lines.map((line) => {
+          if (line.blockType === 'figure' && line.imageDataUrl) {
+            const isEquation = line.figureKind === 'equation';
+            return (
+              <div
+                key={line.id}
+                className="flex items-center justify-center w-full"
+                style={{
+                  marginTop: `${line.spaceBeforePx}px`,
+                  height: `${line.lineHeightPx}px`,
+                }}
+              >
+                <img
+                  src={line.imageDataUrl}
+                  alt={line.text || (isEquation ? 'Equation' : 'Extracted figure')}
+                  className="max-w-full max-h-full object-contain rounded-[2px]"
+                  style={{
+                    width: line.imageWidthPx ? `${line.imageWidthPx}px` : undefined,
+                    height: line.imageHeightPx ? `${line.imageHeightPx}px` : undefined,
+                    filter: palette.isDark && isEquation ? 'invert(0.92) hue-rotate(180deg)' : undefined,
+                    mixBlendMode: palette.isDark && isEquation ? 'screen' : undefined,
+                  }}
+                />
+              </div>
+            );
+          }
+
           if (line.blockType === 'divider') {
             return (
               <div

@@ -183,6 +183,38 @@ export async function exportResponsivePdf(
   for (let i = 0; i < doc.blocks.length; i++) {
     const block = doc.blocks[i];
 
+    if (block.type === 'figure' && block.imageDataUrl) {
+      const natW = block.imageWidth || 300;
+      const natH = block.imageHeight || 160;
+      const aspect = natW / Math.max(1, natH);
+      const isEq = block.figureKind === 'equation';
+      const maxH = isEq ? Math.min(48, (bottomLimit - topLimit) * 0.34) : (bottomLimit - topLimit) * 0.65;
+      const maxW = isEq ? usableWidth * 0.94 : usableWidth;
+
+      let drawW = isEq ? Math.min(maxW, Math.max(38, natW * 0.14)) : maxW;
+      let drawH = drawW / Math.max(0.15, aspect);
+      if (drawH > maxH) {
+        drawH = Math.max(12, maxH);
+        drawW = Math.min(maxW, drawH * aspect);
+      }
+
+      const gapBefore = cursorY > topLimit + 1 ? 4.5 : 1;
+      if (cursorY > topLimit + 1 && cursorY + gapBefore + drawH > bottomLimit) {
+        startNewPage();
+      } else {
+        cursorY += gapBefore;
+      }
+
+      const imgX = marginLeft + (usableWidth - drawW) / 2;
+      try {
+        pdf.addImage(block.imageDataUrl, 'PNG', imgX, cursorY, drawW, drawH, undefined, 'FAST');
+      } catch {
+        // Skip image if jsPDF rejects an unusual data URL
+      }
+      cursorY += drawH + 4;
+      continue;
+    }
+
     if (block.type === 'divider') {
       if (cursorY > topLimit + 4 && cursorY + 8 <= bottomLimit) {
         pdf.setDrawColor(...palette.pdfRuleRgb);

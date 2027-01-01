@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
@@ -24,16 +25,32 @@
     scroll-behavior: smooth;
   }
 
+  html.dark {
+    background-color: #121316;
+    color: #ECEAE5;
+  }
+
   body {
     margin: 0;
     min-height: 100vh;
     background-color: #F5F4F0;
     color: #1C1A18;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  html.dark body {
+    background-color: #121316;
+    color: #ECEAE5;
   }
 
   ::selection {
     background-color: #DBEAFE;
     color: #1E3A8A;
+  }
+
+  html.dark ::selection {
+    background-color: #1E3A8A;
+    color: #FFFFFF;
   }
 }
 
@@ -146,30 +163,30 @@
 
 .anim-flip-forward-spread {
   transform-origin: left center;
-  animation: flipForwardSpread 620ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+  animation: flipForwardSpread 1200ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
 }
 
 .anim-flip-backward-spread {
   transform-origin: right center;
-  animation: flipBackwardSpread 620ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+  animation: flipBackwardSpread 1200ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
 }
 
 .anim-flip-forward-single {
   transform-origin: left center;
-  animation: flipForwardSingle 480ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+  animation: flipForwardSingle 950ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
 }
 
 .anim-flip-backward-single {
   transform-origin: left center;
-  animation: flipBackwardSingle 480ms cubic-bezier(0.22, 0.85, 0.32, 1) forwards;
+  animation: flipBackwardSingle 950ms cubic-bezier(0.26, 0.78, 0.32, 1) forwards;
 }
 
 .anim-flip-shadow {
-  animation: flipShadowFade 620ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+  animation: flipShadowFade 1200ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
 }
 
 .anim-underlying-reveal {
-  animation: flipUnderlyingReveal 620ms cubic-bezier(0.32, 0.08, 0.24, 1) forwards;
+  animation: flipUnderlyingReveal 1200ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
 }
 
 .anim-soft-fade {
@@ -259,10 +276,22 @@ input[type="range"].folio-range::-webkit-slider-thumb:hover {
   transform: scale(1.15);
 }
 
+html.dark input[type="range"].folio-range::-webkit-slider-runnable-track {
+  background: #363841;
+}
+
+html.dark input[type="range"].folio-range::-webkit-slider-thumb {
+  background: #60A5FA;
+}
+
 input[type="range"].folio-range::-moz-range-track {
   height: 3px;
   border-radius: 999px;
   background: #DCD8D0;
+}
+
+html.dark input[type="range"].folio-range::-moz-range-track {
+  background: #363841;
 }
 
 input[type="range"].folio-range::-moz-range-thumb {
@@ -274,12 +303,32 @@ input[type="range"].folio-range::-moz-range-thumb {
   box-shadow: 0 1px 3px rgba(28, 26, 24, 0.25);
 }
 
+html.dark input[type="range"].folio-range::-moz-range-thumb {
+  background: #60A5FA;
+}
+
+@keyframes pageEnterNext {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.anim-page-enter {
+  animation: pageEnterNext 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* Respect reduced motion preferences */
 @media (prefers-reduced-motion: reduce) {
   .anim-flip-forward-spread,
   .anim-flip-backward-spread,
   .anim-flip-forward-single,
-  .anim-flip-backward-single {
+  .anim-flip-backward-single,
+  .anim-page-enter {
     animation: softFadeIn 150ms ease forwards !important;
     transform: none !important;
   }
@@ -310,6 +359,14 @@ input[type="range"].folio-range::-moz-range-thumb {
   border-radius: 999px;
 }
 
+html.dark .folio-scroll::-webkit-scrollbar-thumb {
+  background-color: #3A3D47;
+}
+
 .folio-scroll::-webkit-scrollbar-thumb:hover {
   background-color: #BDB7AC;
+}
+
+html.dark .folio-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #4D515E;
 }

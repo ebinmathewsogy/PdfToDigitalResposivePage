@@ -49,13 +49,25 @@ export interface BookSettings {
   justifyText: boolean;
 }
 
-export type TextBlockType = 'heading' | 'subheading' | 'paragraph' | 'quote' | 'divider';
+export type AppThemeMode = 'light' | 'dark';
+
+export type FigureKind = 'image' | 'equation' | 'diagram';
+
+export type TextBlockType = 'heading' | 'subheading' | 'paragraph' | 'quote' | 'divider' | 'figure';
 
 export interface TextBlock {
   id: string;
   type: TextBlockType;
   text: string;
   sourcePage?: number;
+  /** Cropped PNG data URL for extracted images, diagrams, or equations */
+  imageDataUrl?: string;
+  /** Natural pixel width of the cropped image */
+  imageWidth?: number;
+  /** Natural pixel height of the cropped image */
+  imageHeight?: number;
+  /** Visual classification */
+  figureKind?: FigureKind;
 }
 
 export interface ParsedDocument {
@@ -67,6 +79,8 @@ export interface ParsedDocument {
   sourcePageCount: number;
   extractedAt: string;
   isSample?: boolean;
+  imageCount?: number;
+  equationCount?: number;
   blocks: TextBlock[];
 }
 
@@ -87,6 +101,11 @@ export interface PageLine {
   lineHeightPx: number;
   /** Optional chapter label when a heading starts a section */
   isSectionStart?: boolean;
+  /** For figure lines (cropped PDF image, diagram, or equation) */
+  imageDataUrl?: string;
+  imageWidthPx?: number;
+  imageHeightPx?: number;
+  figureKind?: FigureKind;
 }
 
 export interface ReflowedPage {

@@ -177,6 +177,49 @@ export function paginateDocument(
   for (let bi = 0; bi < blocks.length; bi++) {
     const block = blocks[bi];
 
+    if (block.type === 'figure' && block.imageDataUrl) {
+      const natW = block.imageWidth || 300;
+      const natH = block.imageHeight || 160;
+      const aspect = natW / Math.max(1, natH);
+      const isEq = block.figureKind === 'equation';
+      const maxFigW = isEq ? Math.min(contentWidthPx, Math.round(contentWidthPx * 0.96)) : contentWidthPx;
+      const maxFigH = isEq
+        ? Math.min(Math.round(contentHeightPx * 0.34), Math.round(natH * 0.55))
+        : Math.round(contentHeightPx * 0.62);
+
+      let drawW = Math.min(maxFigW, isEq ? Math.max(140, Math.round(natW * 0.55)) : maxFigW);
+      let drawH = Math.round(drawW / Math.max(0.15, aspect));
+      if (drawH > maxFigH) {
+        drawH = Math.max(28, maxFigH);
+        drawW = Math.min(maxFigW, Math.round(drawH * aspect));
+      }
+
+      const spaceBefore = currentLines.length > 0 ? 12 : 4;
+      const totalNeeded = spaceBefore + drawH + 8;
+
+      if (currentLines.length > 0 && usedHeight + totalNeeded > contentHeightPx) {
+        commitPage();
+      }
+
+      currentLines.push({
+        id: `${block.id}-fig`,
+        blockId: block.id,
+        blockType: 'figure',
+        text: block.text,
+        isFirstLineOfBlock: true,
+        isLastLineOfBlock: true,
+        spaceBeforePx: currentLines.length === 0 ? 4 : 12,
+        fontSizePx: bodyFontSize,
+        lineHeightPx: drawH,
+        imageDataUrl: block.imageDataUrl,
+        imageWidthPx: drawW,
+        imageHeightPx: drawH,
+        figureKind: block.figureKind,
+      });
+      usedHeight += (currentLines.length === 1 ? 4 : 12) + drawH + 8;
+      continue;
+    }
+
     if (block.type === 'divider') {
       const dividerHeight = 22;
       if (currentLines.length > 0 && usedHeight + dividerHeight <= contentHeightPx) {

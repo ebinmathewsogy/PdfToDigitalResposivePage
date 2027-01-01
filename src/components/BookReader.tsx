@@ -14,9 +14,12 @@ import {
   FileText,
   Laptop,
   List,
+  Maximize2,
   Monitor,
+  Moon,
   Smartphone,
   SlidersHorizontal,
+  Sun,
   Tablet,
   X,
 } from 'lucide-react';
@@ -30,6 +33,7 @@ import {
 } from '@/src/lib/deviceFormats';
 import type { PaginationResult } from '@/src/lib/textPaginator';
 import type {
+  AppThemeMode,
   BookFontFamily,
   BookSettings,
   DeviceFormatId,
@@ -50,6 +54,10 @@ interface BookReaderProps {
   onChangeView: (view: ViewMode) => void;
   currentPageIndex: number;
   onChangePageIndex: (idx: number) => void;
+  isFullscreen: boolean;
+  onToggleFullscreen: (next: boolean) => void;
+  themeMode: AppThemeMode;
+  onToggleTheme: () => void;
 }
 
 interface FlipState {
@@ -75,6 +83,10 @@ export function BookReader({
   onChangeView,
   currentPageIndex,
   onChangePageIndex,
+  isFullscreen,
+  onToggleFullscreen,
+  themeMode,
+  onToggleTheme,
 }: BookReaderProps) {
   const { pages, chapters, paddingPx } = pagination;
   const spec = DEVICE_FORMATS[settings.formatId];
@@ -82,15 +94,20 @@ export function BookReader({
 
   const stageRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(1100);
+  const [viewportHeight, setViewportHeight] = useState(
+    typeof window !== 'undefined' ? window.innerHeight : 800
+  );
   const [flipState, setFlipState] = useState<FlipState | null>(null);
   const flipTimerRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
 
   const [showTypography, setShowTypography] = useState(false);
   const [showChapters, setShowChapters] = useState(false);
+  const [showSizePicker, setShowSizePicker] = useState(false);
 
   const typoMenuRef = useRef<HTMLDivElement>(null);
   const chaptersMenuRef = useRef<HTMLDivElement>(null);
+  const sizeMenuRef = useRef<HTMLDivElement>(null);
 
   // Track available horizontal space for responsive scaling
   useEffect(() => {
@@ -103,7 +120,26 @@ export function BookReader({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
+  }, [isFullscreen]);
+
+  // Track viewport height for crisp fullscreen & normal scaling
+  useEffect(() => {
+    const handleResize = () => {
+      setViewportHeight(window.innerHeight);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // Lock background scroll while in fullscreen book preview
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isFullscreen]);
 
   // Close popovers on outside click
   useEffect(() => {
@@ -115,10 +151,13 @@ export function BookReader({
       if (showChapters && chaptersMenuRef.current && !chaptersMenuRef.current.contains(target)) {
         setShowChapters(false);
       }
+      if (showSizePicker && sizeMenuRef.current && !sizeMenuRef.current.contains(target)) {
+        setShowSizePicker(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [showTypography, showChapters]);
+  }, [showTypography, showChapters, showSizePicker]);
 
   // Clean up any running flip timer on unmount
   useEffect(() => {
@@ -149,14 +188,18 @@ export function BookReader({
   const naturalBookWidth = isSpreadActive ? spec.pageWidthPx * 2 : spec.pageWidthPx;
   const naturalBookHeight = spec.pageHeightPx;
 
-  // Scale book smoothly so it fits cleanly inside viewport width & comfortable reading height
-  const maxStageWidth = Math.max(260, containerWidth - 96);
-  const maxStageHeight = typeof window !== 'undefined' ? Math.max(360, Math.min(680, window.innerHeight - 280)) : 600;
+  // Scale book smoothly so it fills available reading area cleanly
+  const maxStageWidth = Math.max(240, containerWidth - (isFullscreen ? 112 : 96));
+  const maxStageHeight = isFullscreen
+    ? Math.max(300, viewportHeight - 168)
+    : Math.max(360, Math.min(680, viewportHeight - 280));
   const scale = useMemo(() => {
-    const wScale = (containerWidth < 640 ? containerWidth - 28 : maxStageWidth) / naturalBookWidth;
+    const wPad = containerWidth < 640 ? 24 : 0;
+    const wScale = (containerWidth < 640 ? containerWidth - wPad : maxStageWidth) / naturalBookWidth;
     const hScale = maxStageHeight / naturalBookHeight;
-    return Math.min(1, Math.max(0.32, Math.min(wScale, hScale)));
-  }, [containerWidth, maxStageWidth, maxStageHeight, naturalBookWidth, naturalBookHeight]);
+    const maxScale = isFullscreen ? 1.35 : 1;
+    return Math.min(maxScale, Math.max(0.32, Math.min(wScale, hScale)));
+  }, [containerWidth, maxStageWidth, maxStageHeight, naturalBookWidth, naturalBookHeight, isFullscreen]);
 
   const canGoPrev = normalizedIndex > 0;
   const canGoNext = isSpreadActive
@@ -183,7 +226,7 @@ export function BookReader({
         return;
       }
 
-      const durationMs = isSpreadActive ? 620 : 480;
+      const durationMs = isSpreadActive ? 1200 : 950;
       setFlipState({
         direction,
         fromIndex: normalizedIndex,
@@ -215,11 +258,21 @@ export function BookReader({
     [isSpreadActive, onChangePageIndex, pages.length]
   );
 
-  // Keyboard navigation (ArrowLeft / ArrowRight / PageUp / PageDown)
+  // Keyboard navigation (ArrowLeft / ArrowRight / PageUp / PageDown / Escape)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === 'Escape') {
+        if (showSizePicker || showTypography || showChapters) {
+          setShowSizePicker(false);
+          setShowTypography(false);
+          setShowChapters(false);
+        } else if (isFullscreen) {
+          onToggleFullscreen(false);
+        }
+        return;
+      }
       if (e.key === 'ArrowRight' || e.key === 'PageDown') {
         if (canGoNext) {
           e.preventDefault();
@@ -234,7 +287,7 @@ export function BookReader({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canGoNext, canGoPrev, triggerTurn]);
+  }, [canGoNext, canGoPrev, triggerTurn, isFullscreen, onToggleFullscreen, showSizePicker, showTypography, showChapters]);
 
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
     touchStartXRef.current = e.touches[0]?.clientX ?? null;
@@ -308,17 +361,130 @@ export function BookReader({
     }
   }
 
+  const figureTotal = (doc.imageCount ?? 0) + (doc.equationCount ?? 0);
+
   return (
-    <main className="mx-auto max-w-[1320px] px-4 sm:px-8 pt-4 pb-10">
-      {/* Compact Workspace Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E2DFD8]">
+    <main
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 flex flex-col bg-[#F5F4F0] dark:bg-[#121316] px-3 sm:px-6 py-3 anim-page-enter overflow-hidden'
+          : 'mx-auto max-w-[1320px] px-4 sm:px-8 pt-4 pb-10 anim-page-enter'
+      }
+    >
+      {/* Fullscreen Top Control Bar: Exit · Change Size · Convert to PDF */}
+      {isFullscreen ? (
+        <div className="flex items-center justify-between gap-2 sm:gap-4 pb-2.5 border-b border-[#E2DFD8] dark:border-[#2A2C34] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setShowSizePicker(false);
+                onToggleFullscreen(false);
+              }}
+              aria-label="Exit fullscreen preview"
+              className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-3 py-2 text-[13px] font-medium text-[#1C1A18] dark:text-[#ECEAE5] transition-colors hover:bg-[#FAF9F6] dark:hover:bg-[#252830] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A]"
+            >
+              <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Exit</span>
+            </button>
+
+            <div className="hidden md:block min-w-0">
+              <p className="truncate font-serif text-[16px] font-semibold leading-tight text-[#1C1A18] dark:text-[#ECEAE5]">
+                {doc.title}
+              </p>
+              <p className="truncate font-mono text-[11px] text-[#5F5B54] dark:text-[#A3A09A] tabular-nums">
+                {activeFormatSpec.label} · {activeFormatSpec.widthMm} × {activeFormatSpec.heightMm} mm · {pageRangeLabel}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Theme toggle */}
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={themeMode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              title={themeMode === 'dark' ? 'Light Mode' : 'Dark Mode'}
+              className="cursor-pointer inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] text-[#1C1A18] dark:text-[#ECEAE5] transition-colors hover:bg-[#FAF9F6] dark:hover:bg-[#252830] shrink-0"
+            >
+              {themeMode === 'dark' ? (
+                <Sun className="h-4 w-4 text-[#FBBF24]" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4 text-[#1E3A8A]" aria-hidden="true" />
+              )}
+            </button>
+
+            {/* Change Size dropdown */}
+            <div className="relative" ref={sizeMenuRef}>
+              <button
+                type="button"
+                onClick={() => setShowSizePicker((v) => !v)}
+                aria-expanded={showSizePicker}
+                className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-3 py-2 text-[13px] font-medium text-[#1C1A18] dark:text-[#ECEAE5] transition-colors hover:bg-[#FAF9F6] dark:hover:bg-[#252830] whitespace-nowrap shrink-0"
+              >
+                <FormatIcon id={settings.formatId} className="h-3.5 w-3.5 shrink-0 text-[#5F5B54] dark:text-[#A3A09A]" />
+                <span>Change Size</span>
+              </button>
+
+              {showSizePicker && (
+                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-[#DDD8CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] p-1.5 shadow-xl z-50 anim-soft-fade">
+                  {DEVICE_FORMAT_LIST.map((fmt) => {
+                    const active = fmt.id === settings.formatId;
+                    return (
+                      <button
+                        key={fmt.id}
+                        type="button"
+                        onClick={() => {
+                          setFlipState(null);
+                          onUpdateSettings({
+                            formatId: fmt.id,
+                            spreadMode: fmt.id === 'phone' ? false : settings.spreadMode,
+                          });
+                          setShowSizePicker(false);
+                        }}
+                        className={`cursor-pointer w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[13px] transition-colors ${
+                          active
+                            ? 'bg-[#EFF4FF] dark:bg-[#1E2A45] text-[#1E3A8A] dark:text-[#93C5FD] font-semibold'
+                            : 'text-[#1C1A18] dark:text-[#ECEAE5] hover:bg-[#F5F4F0] dark:hover:bg-[#252830]'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <FormatIcon id={fmt.id} className="h-3.5 w-3.5 shrink-0" />
+                          <span>{fmt.label}</span>
+                        </span>
+                        <span className="font-mono text-[11px] text-[#5F5B54] dark:text-[#A3A09A] tabular-nums">
+                          {fmt.widthMm}×{fmt.heightMm}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Convert to PDF primary action */}
+            <button
+              type="button"
+              onClick={() => onDownloadFormat(settings.formatId)}
+              className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A8A] dark:bg-[#2563EB] px-3.5 sm:px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[#172E6E] dark:hover:bg-[#1D4ED8] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A]"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Convert to PDF</span>
+              <span className="sm:hidden">PDF</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Compact Workspace Controls Bar */
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E2DFD8] dark:border-[#2A2C34]">
         {/* Left: Document title + quiet metadata */}
-        <div className="min-w-0 max-w-full sm:max-w-[300px]">
-          <h1 className="truncate font-serif text-[18px] font-semibold tracking-[-0.015em] text-[#1C1A18]">
+        <div className="min-w-0 max-w-full sm:max-w-[320px]">
+          <h1 className="truncate font-serif text-[18px] font-semibold tracking-[-0.015em] text-[#1C1A18] dark:text-[#ECEAE5]">
             {doc.title}
           </h1>
-          <p className="truncate text-[12px] text-[#5F5B54] font-mono tabular-nums">
+          <p className="truncate text-[12px] text-[#5F5B54] dark:text-[#A3A09A] font-mono tabular-nums">
             {activeFormatSpec.label} · {activeFormatSpec.widthMm} × {activeFormatSpec.heightMm} mm · {pages.length} pp
+            {figureTotal > 0 ? ` · ${doc.imageCount ?? 0} img · ${doc.equationCount ?? 0} eq` : ''}
           </p>
         </div>
 
@@ -326,7 +492,7 @@ export function BookReader({
         <div
           role="tablist"
           aria-label="Select book device size"
-          className="inline-flex items-center gap-0.5 rounded-lg bg-[#E6E3DC]/90 p-1"
+          className="inline-flex items-center gap-0.5 rounded-lg bg-[#E6E3DC]/90 dark:bg-[#23262F] p-1"
         >
           {DEVICE_FORMAT_LIST.map((fmt) => {
             const active = fmt.id === settings.formatId;
@@ -345,8 +511,8 @@ export function BookReader({
                 }}
                 className={`cursor-pointer inline-flex items-center gap-1.5 rounded-md px-2.5 sm:px-3 py-1.5 text-[12.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-white text-[#1C1A18] shadow-sm'
-                    : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                    ? 'bg-white dark:bg-[#323642] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                    : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
                 }`}
               >
                 <FormatIcon id={fmt.id} className="h-3.5 w-3.5 shrink-0" />
@@ -359,7 +525,7 @@ export function BookReader({
         {/* Right: Spread toggle, Paper tone, Typography & Chapters */}
         <div className="flex items-center gap-2 shrink-0">
           {/* Spread / Single toggle (desktop/tablet) */}
-          <div className="hidden md:inline-flex items-center gap-0.5 rounded-lg bg-[#E6E3DC]/90 p-1">
+          <div className="hidden md:inline-flex items-center gap-0.5 rounded-lg bg-[#E6E3DC]/90 dark:bg-[#23262F] p-1">
             <button
               type="button"
               onClick={() => {
@@ -369,8 +535,8 @@ export function BookReader({
               aria-pressed={!settings.spreadMode}
               className={`cursor-pointer inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                 !settings.spreadMode
-                  ? 'bg-white text-[#1C1A18] shadow-sm'
-                  : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                  ? 'bg-white dark:bg-[#323642] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                  : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
               }`}
             >
               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -385,8 +551,8 @@ export function BookReader({
               aria-pressed={settings.spreadMode}
               className={`cursor-pointer inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                 settings.spreadMode
-                  ? 'bg-white text-[#1C1A18] shadow-sm'
-                  : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                  ? 'bg-white dark:bg-[#323642] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                  : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
               }`}
             >
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -396,7 +562,7 @@ export function BookReader({
 
           {/* Paper tone circles */}
           <div
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] bg-white px-2.5 py-1.5"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-2.5 py-1.5"
             aria-label="Paper tone"
           >
             {(['white', 'paper', 'night'] as PaperTheme[]).map((tone) => {
@@ -411,7 +577,9 @@ export function BookReader({
                   aria-label={`${p.label} paper`}
                   aria-pressed={active}
                   className={`cursor-pointer h-5 w-5 rounded-full transition-transform ${
-                    active ? 'ring-2 ring-[#1E3A8A] ring-offset-1 scale-105' : 'border border-[#C8C3B8] hover:scale-105'
+                    active
+                      ? 'ring-2 ring-[#1E3A8A] dark:ring-[#60A5FA] ring-offset-1 dark:ring-offset-[#1C1E24] scale-105'
+                      : 'border border-[#C8C3B8] dark:border-[#4A4E59] hover:scale-105'
                   }`}
                   style={{ backgroundColor: p.pageBg }}
                 />
@@ -429,21 +597,21 @@ export function BookReader({
                   setShowTypography(false);
                 }}
                 aria-expanded={showChapters}
-                className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#1C1A18] transition-colors hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+                className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-3 py-1.5 text-[12.5px] font-medium text-[#1C1A18] dark:text-[#ECEAE5] transition-colors hover:bg-[#FAF9F6] dark:hover:bg-[#252830] whitespace-nowrap shrink-0"
               >
                 <List className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Contents</span>
               </button>
 
               {showChapters && (
-                <div className="absolute right-0 mt-2 w-72 max-h-80 overflow-y-auto folio-scroll rounded-xl border border-[#DDD8CE] bg-white p-2 shadow-xl z-30 anim-soft-fade">
-                  <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-[#ECE8E0] mb-1">
-                    <span className="text-[12px] font-semibold text-[#1C1A18]">Chapters</span>
+                <div className="absolute right-0 mt-2 w-72 max-h-80 overflow-y-auto folio-scroll rounded-xl border border-[#DDD8CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] p-2 shadow-xl z-30 anim-soft-fade">
+                  <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-[#ECE8E0] dark:border-[#2E313B] mb-1">
+                    <span className="text-[12px] font-semibold text-[#1C1A18] dark:text-[#ECEAE5]">Chapters</span>
                     <button
                       type="button"
                       onClick={() => setShowChapters(false)}
                       aria-label="Close contents"
-                      className="cursor-pointer text-[#5F5B54] hover:text-[#1C1A18]"
+                      className="cursor-pointer text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -459,12 +627,12 @@ export function BookReader({
                         onClick={() => jumpToPage(ch.pageNumber)}
                         className={`cursor-pointer w-full flex items-baseline justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
                           isCurrent
-                            ? 'bg-[#EFF4FF] text-[#1E3A8A] font-medium'
-                            : 'text-[#1C1A18] hover:bg-[#F5F4F0]'
+                            ? 'bg-[#EFF4FF] dark:bg-[#1E2A45] text-[#1E3A8A] dark:text-[#93C5FD] font-medium'
+                            : 'text-[#1C1A18] dark:text-[#ECEAE5] hover:bg-[#F5F4F0] dark:hover:bg-[#252830]'
                         }`}
                       >
                         <span className="truncate">{ch.title}</span>
-                        <span className="font-mono text-[11.5px] text-[#5F5B54] tabular-nums shrink-0">
+                        <span className="font-mono text-[11.5px] text-[#5F5B54] dark:text-[#A3A09A] tabular-nums shrink-0">
                           {ch.pageNumber}
                         </span>
                       </button>
@@ -484,21 +652,21 @@ export function BookReader({
                 setShowChapters(false);
               }}
               aria-expanded={showTypography}
-              className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#1C1A18] transition-colors hover:bg-[#FAF9F6] whitespace-nowrap shrink-0"
+              className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-3 py-1.5 text-[12.5px] font-medium text-[#1C1A18] dark:text-[#ECEAE5] transition-colors hover:bg-[#FAF9F6] dark:hover:bg-[#252830] whitespace-nowrap shrink-0"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Text</span>
             </button>
 
             {showTypography && (
-              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-[#DDD8CE] bg-white p-4 shadow-xl z-30 anim-soft-fade space-y-4">
-                <div className="flex items-center justify-between border-b border-[#ECE8E0] pb-2">
-                  <span className="text-[13px] font-semibold text-[#1C1A18]">Page Typography</span>
+              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-[#DDD8CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] p-4 shadow-xl z-30 anim-soft-fade space-y-4">
+                <div className="flex items-center justify-between border-b border-[#ECE8E0] dark:border-[#2E313B] pb-2">
+                  <span className="text-[13px] font-semibold text-[#1C1A18] dark:text-[#ECEAE5]">Page Typography</span>
                   <button
                     type="button"
                     onClick={() => setShowTypography(false)}
                     aria-label="Close typography settings"
-                    className="cursor-pointer text-[#5F5B54] hover:text-[#1C1A18]"
+                    className="cursor-pointer text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -506,8 +674,8 @@ export function BookReader({
 
                 {/* Typeface */}
                 <div>
-                  <p className="text-[12px] font-medium text-[#5F5B54] mb-1.5">Typeface</p>
-                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F0EDE7] p-1">
+                  <p className="text-[12px] font-medium text-[#5F5B54] dark:text-[#A3A09A] mb-1.5">Typeface</p>
+                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F0EDE7] dark:bg-[#262932] p-1">
                     {(['serif', 'sans'] as BookFontFamily[]).map((fam) => (
                       <button
                         key={fam}
@@ -515,8 +683,8 @@ export function BookReader({
                         onClick={() => onUpdateSettings({ fontFamily: fam })}
                         className={`cursor-pointer rounded-md py-1.5 text-[12.5px] font-medium transition-colors ${
                           settings.fontFamily === fam
-                            ? 'bg-white text-[#1C1A18] shadow-sm'
-                            : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                            ? 'bg-white dark:bg-[#363A46] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                            : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
                         } ${fam === 'serif' ? 'font-serif' : 'font-sans'}`}
                       >
                         {fam === 'serif' ? 'Serif' : 'Sans'}
@@ -527,8 +695,8 @@ export function BookReader({
 
                 {/* Text Size */}
                 <div>
-                  <p className="text-[12px] font-medium text-[#5F5B54] mb-1.5">Text size</p>
-                  <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#F0EDE7] p-1">
+                  <p className="text-[12px] font-medium text-[#5F5B54] dark:text-[#A3A09A] mb-1.5">Text size</p>
+                  <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#F0EDE7] dark:bg-[#262932] p-1">
                     {(Object.keys(FONT_SCALE_FACTORS) as FontScaleId[]).map((scaleId) => (
                       <button
                         key={scaleId}
@@ -536,8 +704,8 @@ export function BookReader({
                         onClick={() => onUpdateSettings({ fontScale: scaleId })}
                         className={`cursor-pointer rounded-md py-1.5 text-[12px] font-medium transition-colors ${
                           settings.fontScale === scaleId
-                            ? 'bg-white text-[#1C1A18] shadow-sm'
-                            : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                            ? 'bg-white dark:bg-[#363A46] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                            : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
                         }`}
                       >
                         {FONT_SCALE_FACTORS[scaleId].short}
@@ -548,8 +716,8 @@ export function BookReader({
 
                 {/* Margins */}
                 <div>
-                  <p className="text-[12px] font-medium text-[#5F5B54] mb-1.5">Margins</p>
-                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F0EDE7] p-1">
+                  <p className="text-[12px] font-medium text-[#5F5B54] dark:text-[#A3A09A] mb-1.5">Margins</p>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F0EDE7] dark:bg-[#262932] p-1">
                     {(Object.keys(MARGIN_SCALE_FACTORS) as MarginScaleId[]).map((mId) => (
                       <button
                         key={mId}
@@ -557,8 +725,8 @@ export function BookReader({
                         onClick={() => onUpdateSettings({ marginScale: mId })}
                         className={`cursor-pointer rounded-md py-1.5 text-[12px] font-medium transition-colors ${
                           settings.marginScale === mId
-                            ? 'bg-white text-[#1C1A18] shadow-sm'
-                            : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                            ? 'bg-white dark:bg-[#363A46] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                            : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
                         }`}
                       >
                         {MARGIN_SCALE_FACTORS[mId].label}
@@ -568,14 +736,14 @@ export function BookReader({
                 </div>
 
                 {/* Checkboxes */}
-                <div className="space-y-2.5 pt-1 border-t border-[#ECE8E0] text-[13px] text-[#1C1A18]">
+                <div className="space-y-2.5 pt-1 border-t border-[#ECE8E0] dark:border-[#2E313B] text-[13px] text-[#1C1A18] dark:text-[#ECEAE5]">
                   <label className="flex items-center justify-between cursor-pointer">
                     <span>Justify paragraphs</span>
                     <input
                       type="checkbox"
                       checked={settings.justifyText}
                       onChange={(e) => onUpdateSettings({ justifyText: e.target.checked })}
-                      className="h-4 w-4 accent-[#1E3A8A] rounded"
+                      className="h-4 w-4 accent-[#1E3A8A] dark:accent-[#3B82F6] rounded"
                     />
                   </label>
                   <label className="flex items-center justify-between cursor-pointer">
@@ -584,7 +752,7 @@ export function BookReader({
                       type="checkbox"
                       checked={settings.includeCoverPage}
                       onChange={(e) => onUpdateSettings({ includeCoverPage: e.target.checked })}
-                      className="h-4 w-4 accent-[#1E3A8A] rounded"
+                      className="h-4 w-4 accent-[#1E3A8A] dark:accent-[#3B82F6] rounded"
                     />
                   </label>
                   <label className="flex items-center justify-between cursor-pointer">
@@ -593,7 +761,7 @@ export function BookReader({
                       type="checkbox"
                       checked={settings.showRunningHeader}
                       onChange={(e) => onUpdateSettings({ showRunningHeader: e.target.checked })}
-                      className="h-4 w-4 accent-[#1E3A8A] rounded"
+                      className="h-4 w-4 accent-[#1E3A8A] dark:accent-[#3B82F6] rounded"
                     />
                   </label>
                   <label className="flex items-center justify-between cursor-pointer">
@@ -602,22 +770,37 @@ export function BookReader({
                       type="checkbox"
                       checked={settings.showPageNumbers}
                       onChange={(e) => onUpdateSettings({ showPageNumbers: e.target.checked })}
-                      className="h-4 w-4 accent-[#1E3A8A] rounded"
+                      className="h-4 w-4 accent-[#1E3A8A] dark:accent-[#3B82F6] rounded"
                     />
                   </label>
                 </div>
               </div>
             )}
           </div>
+
+          {/* Fullscreen Preview button */}
+          <button
+            type="button"
+            onClick={() => onToggleFullscreen(true)}
+            aria-label="Enter fullscreen preview"
+            title="Fullscreen preview"
+            className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-3 py-1.5 text-[12.5px] font-medium text-[#1C1A18] dark:text-[#ECEAE5] transition-colors hover:bg-[#FAF9F6] dark:hover:bg-[#252830] whitespace-nowrap shrink-0"
+          >
+            <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Fullscreen</span>
+          </button>
         </div>
       </div>
+      )}
 
       {/* Book Reading Stage */}
       <div
         ref={stageRef}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className="relative flex items-center justify-center py-8 sm:py-10 min-h-[420px] select-none"
+        className={`relative flex items-center justify-center select-none ${
+          isFullscreen ? 'flex-1 min-h-0 py-3 sm:py-5' : 'py-8 sm:py-10 min-h-[420px]'
+        }`}
       >
         {/* Previous Page Button (left side on desktop) */}
         <button
@@ -625,9 +808,9 @@ export function BookReader({
           onClick={() => triggerTurn('backward')}
           disabled={!canGoPrev || Boolean(flipState)}
           aria-label="Previous page"
-          className={`hidden sm:flex cursor-pointer absolute left-0 lg:left-2 z-20 h-11 w-11 items-center justify-center rounded-full border border-[#DBD7CE] bg-white/95 text-[#1C1A18] shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
+          className={`hidden sm:flex cursor-pointer absolute left-0 lg:left-2 z-20 h-11 w-11 items-center justify-center rounded-full border border-[#DBD7CE] dark:border-[#343742] bg-white/95 dark:bg-[#1C1E24]/95 text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
             canGoPrev
-              ? 'hover:bg-white hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]'
+              ? 'hover:bg-white dark:hover:bg-[#252830] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] dark:hover:text-[#93C5FD]'
               : 'opacity-30 cursor-not-allowed'
           }`}
         >
@@ -901,9 +1084,9 @@ export function BookReader({
           onClick={() => triggerTurn('forward')}
           disabled={!canGoNext || Boolean(flipState)}
           aria-label="Next page"
-          className={`hidden sm:flex cursor-pointer absolute right-0 lg:right-2 z-20 h-11 w-11 items-center justify-center rounded-full border border-[#DBD7CE] bg-white/95 text-[#1C1A18] shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
+          className={`hidden sm:flex cursor-pointer absolute right-0 lg:right-2 z-20 h-11 w-11 items-center justify-center rounded-full border border-[#DBD7CE] dark:border-[#343742] bg-white/95 dark:bg-[#1C1E24]/95 text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
             canGoNext
-              ? 'hover:bg-white hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A]'
+              ? 'hover:bg-white dark:hover:bg-[#252830] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] dark:hover:text-[#93C5FD]'
               : 'opacity-30 cursor-not-allowed'
           }`}
         >
@@ -912,13 +1095,13 @@ export function BookReader({
       </div>
 
       {/* Scrubber & Bottom Navigation Bar */}
-      <div className="mx-auto max-w-[780px] pt-2">
+      <div className="mx-auto w-full max-w-[780px] pt-2 shrink-0">
         <div className="flex items-center gap-4">
           <button
             type="button"
             onClick={() => triggerTurn('backward')}
             disabled={!canGoPrev || Boolean(flipState)}
-            className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-[#DBD7CE] bg-white px-3 py-2 text-[13px] font-medium text-[#1C1A18] transition-colors hover:bg-[#FAF9F6] disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+            className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-3 py-2 text-[13px] font-medium text-[#1C1A18] dark:text-[#ECEAE5] transition-colors hover:bg-[#FAF9F6] dark:hover:bg-[#252830] disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             <span>Prev</span>
@@ -935,10 +1118,8 @@ export function BookReader({
               aria-label="Jump to page"
               className="folio-range w-full"
             />
-            <div className="flex items-center justify-center gap-2 text-[12.5px] text-[#5F5B54] font-mono tabular-nums">
+            <div className="flex items-center justify-center text-[12.5px] text-[#5F5B54] dark:text-[#A3A09A] font-mono tabular-nums">
               <span>{pageRangeLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span className="hidden sm:inline font-sans">Use arrow keys or swipe to turn pages</span>
             </div>
           </div>
 
@@ -946,40 +1127,42 @@ export function BookReader({
             type="button"
             onClick={() => triggerTurn('forward')}
             disabled={!canGoNext || Boolean(flipState)}
-            className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-[#DBD7CE] bg-white px-3 py-2 text-[13px] font-medium text-[#1C1A18] transition-colors hover:bg-[#FAF9F6] disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
+            className="cursor-pointer inline-flex items-center gap-1 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-3 py-2 text-[13px] font-medium text-[#1C1A18] dark:text-[#ECEAE5] transition-colors hover:bg-[#FAF9F6] dark:hover:bg-[#252830] disabled:opacity-35 disabled:cursor-not-allowed shrink-0"
           >
             <span>Next</span>
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Mobile-friendly quick view switches & format download links */}
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-[#E2DFD8] pt-4 text-[13px]">
+        {/* Quick actions footer (hidden in fullscreen for clean edge-to-edge reading) */}
+        {!isFullscreen && (
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-[#E2DFD8] dark:border-[#2A2C34] pt-4 text-[13px]">
           <button
             type="button"
             onClick={() => onChangeView('editor')}
-            className="cursor-pointer font-medium text-[#5F5B54] hover:text-[#1C1A18] transition-colors"
+            className="cursor-pointer font-medium text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5] transition-colors"
           >
-            Edit extracted text
+            Edit text
           </button>
-          <span className="text-[#C8C3B8]" aria-hidden="true">·</span>
+          <span className="text-[#C8C3B8] dark:text-[#3A3D47]" aria-hidden="true">·</span>
           <button
             type="button"
             onClick={() => onChangeView('formats')}
-            className="cursor-pointer font-medium text-[#5F5B54] hover:text-[#1C1A18] transition-colors"
+            className="cursor-pointer font-medium text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5] transition-colors"
           >
-            Compare all 4 PDF sizes
+            Change Size for Other Devices
           </button>
-          <span className="text-[#C8C3B8]" aria-hidden="true">·</span>
+          <span className="text-[#C8C3B8] dark:text-[#3A3D47]" aria-hidden="true">·</span>
           <button
             type="button"
             onClick={() => onDownloadFormat(settings.formatId)}
-            className="cursor-pointer inline-flex items-center gap-1.5 font-medium text-[#1E3A8A] hover:text-[#172E6E] transition-colors"
+            className="cursor-pointer inline-flex items-center gap-1.5 font-medium text-[#1E3A8A] dark:text-[#93C5FD] hover:text-[#172E6E] dark:hover:text-[#BFDBFE] transition-colors"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Download {activeFormatSpec.label} PDF ({activeFormatSpec.widthMm}×{activeFormatSpec.heightMm}mm)</span>
           </button>
         </div>
+        )}
       </div>
     </main>
   );

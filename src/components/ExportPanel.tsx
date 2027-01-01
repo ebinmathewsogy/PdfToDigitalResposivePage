@@ -53,7 +53,6 @@ export function ExportPanel({
   onChangeView,
   onNotify,
 }: ExportPanelProps) {
-  // Dynamically compute exact page count for each of the 4 responsive device formats
   const formatPageCounts = useMemo(() => {
     const counts: Record<DeviceFormatId, number> = {
       phone: 1,
@@ -68,16 +67,22 @@ export function ExportPanel({
   }, [doc, settings]);
 
   const palette = PAPER_PALETTES[settings.paperTheme];
+  const figTotal = (doc.imageCount ?? 0) + (doc.equationCount ?? 0);
 
   return (
-    <main className="mx-auto max-w-[1160px] px-5 sm:px-8 py-8 pb-16">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E2DFD8]">
+    <main className="mx-auto max-w-[1160px] px-4 sm:px-8 py-8 pb-16 anim-page-enter">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E2DFD8] dark:border-[#2A2C34]">
         <div>
-          <h1 className="font-serif text-[28px] font-semibold tracking-[-0.02em] text-[#1C1A18]">
-            Responsive PDF Downloads
+          <h1 className="font-serif text-[28px] font-semibold tracking-[-0.02em] text-[#1C1A18] dark:text-[#ECEAE5]">
+            Change Size for Other Devices
           </h1>
-          <p className="mt-1 text-[14.5px] text-[#5F5B54]">
-            Choose a device size to preview or download <span className="text-[#1C1A18] font-medium">{doc.title}</span>.
+          <p className="mt-1 text-[14px] text-[#5F5B54] dark:text-[#A3A09A]">
+            {doc.title}
+            {figTotal > 0 ? (
+              <span className="font-mono text-[12px] ml-2">
+                · {doc.imageCount ?? 0} images · {doc.equationCount ?? 0} equations
+              </span>
+            ) : null}
           </p>
         </div>
 
@@ -88,7 +93,7 @@ export function ExportPanel({
               const name = downloadPlainText(doc);
               onNotify(`Downloaded ${name}`);
             }}
-            className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] bg-white px-4 py-2 text-[13px] font-medium text-[#1C1A18] hover:bg-[#FAF9F6] transition-colors whitespace-nowrap"
+            className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-4 py-2 text-[13px] font-medium text-[#1C1A18] dark:text-[#ECEAE5] hover:bg-[#FAF9F6] dark:hover:bg-[#252830] transition-colors whitespace-nowrap"
           >
             <FileText className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Download TXT</span>
@@ -96,7 +101,7 @@ export function ExportPanel({
           <button
             type="button"
             onClick={onDownloadAll}
-            className="cursor-pointer inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#172E6E] transition-colors whitespace-nowrap"
+            className="cursor-pointer inline-flex items-center gap-2 rounded-lg bg-[#1E3A8A] dark:bg-[#2563EB] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#172E6E] dark:hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Download all 4 PDFs</span>
@@ -105,10 +110,10 @@ export function ExportPanel({
       </div>
 
       {/* Shared Export Styling Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 py-6 border-b border-[#E2DFD8]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 py-6 border-b border-[#E2DFD8] dark:border-[#2A2C34]">
         <div>
-          <p className="text-[12px] font-medium text-[#5F5B54] mb-2">Typeface</p>
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#E6E3DC] p-1">
+          <p className="text-[12px] font-medium text-[#5F5B54] dark:text-[#A3A09A] mb-2">Typeface</p>
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#E6E3DC] dark:bg-[#23262F] p-1">
             {(['serif', 'sans'] as BookFontFamily[]).map((fam) => (
               <button
                 key={fam}
@@ -116,8 +121,8 @@ export function ExportPanel({
                 onClick={() => onUpdateSettings({ fontFamily: fam })}
                 className={`cursor-pointer rounded-md py-1.5 text-[12.5px] font-medium transition-colors ${
                   settings.fontFamily === fam
-                    ? 'bg-white text-[#1C1A18] shadow-sm'
-                    : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                    ? 'bg-white dark:bg-[#323642] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                    : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
                 } ${fam === 'serif' ? 'font-serif' : 'font-sans'}`}
               >
                 {fam === 'serif' ? 'Serif' : 'Sans'}
@@ -127,8 +132,8 @@ export function ExportPanel({
         </div>
 
         <div>
-          <p className="text-[12px] font-medium text-[#5F5B54] mb-2">Text size</p>
-          <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#E6E3DC] p-1">
+          <p className="text-[12px] font-medium text-[#5F5B54] dark:text-[#A3A09A] mb-2">Text size</p>
+          <div className="grid grid-cols-4 gap-1 rounded-lg bg-[#E6E3DC] dark:bg-[#23262F] p-1">
             {(Object.keys(FONT_SCALE_FACTORS) as FontScaleId[]).map((scaleId) => (
               <button
                 key={scaleId}
@@ -136,8 +141,8 @@ export function ExportPanel({
                 onClick={() => onUpdateSettings({ fontScale: scaleId })}
                 className={`cursor-pointer rounded-md py-1.5 text-[12px] font-medium transition-colors ${
                   settings.fontScale === scaleId
-                    ? 'bg-white text-[#1C1A18] shadow-sm'
-                    : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                    ? 'bg-white dark:bg-[#323642] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                    : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
                 }`}
               >
                 {FONT_SCALE_FACTORS[scaleId].short}
@@ -147,8 +152,8 @@ export function ExportPanel({
         </div>
 
         <div>
-          <p className="text-[12px] font-medium text-[#5F5B54] mb-2">Page margins</p>
-          <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6E3DC] p-1">
+          <p className="text-[12px] font-medium text-[#5F5B54] dark:text-[#A3A09A] mb-2">Page margins</p>
+          <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6E3DC] dark:bg-[#23262F] p-1">
             {(Object.keys(MARGIN_SCALE_FACTORS) as MarginScaleId[]).map((mId) => (
               <button
                 key={mId}
@@ -156,8 +161,8 @@ export function ExportPanel({
                 onClick={() => onUpdateSettings({ marginScale: mId })}
                 className={`cursor-pointer rounded-md py-1.5 text-[12px] font-medium transition-colors ${
                   settings.marginScale === mId
-                    ? 'bg-white text-[#1C1A18] shadow-sm'
-                    : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                    ? 'bg-white dark:bg-[#323642] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                    : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
                 }`}
               >
                 {MARGIN_SCALE_FACTORS[mId].label}
@@ -167,8 +172,8 @@ export function ExportPanel({
         </div>
 
         <div>
-          <p className="text-[12px] font-medium text-[#5F5B54] mb-2">PDF paper tone</p>
-          <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6E3DC] p-1">
+          <p className="text-[12px] font-medium text-[#5F5B54] dark:text-[#A3A09A] mb-2">PDF paper tone</p>
+          <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6E3DC] dark:bg-[#23262F] p-1">
             {(['white', 'paper', 'night'] as PaperTheme[]).map((tone) => (
               <button
                 key={tone}
@@ -176,8 +181,8 @@ export function ExportPanel({
                 onClick={() => onUpdateSettings({ paperTheme: tone })}
                 className={`cursor-pointer rounded-md py-1.5 text-[12px] font-medium transition-colors ${
                   settings.paperTheme === tone
-                    ? 'bg-white text-[#1C1A18] shadow-sm'
-                    : 'text-[#5F5B54] hover:text-[#1C1A18]'
+                    ? 'bg-white dark:bg-[#323642] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
+                    : 'text-[#5F5B54] dark:text-[#A3A09A] hover:text-[#1C1A18] dark:hover:text-[#ECEAE5]'
                 }`}
               >
                 {tone === 'white' ? 'White' : tone === 'paper' ? 'Paper' : 'Night'}
@@ -191,7 +196,6 @@ export function ExportPanel({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-8">
         {DEVICE_FORMAT_LIST.map((fmt) => {
           const isCurrent = fmt.id === settings.formatId;
-          // Exact visual aspect ratio scaled inside a consistent 116px preview frame
           const maxDim = 92;
           const scale = maxDim / Math.max(fmt.widthMm, fmt.heightMm);
           const rectW = Math.round(fmt.widthMm * scale);
@@ -201,13 +205,14 @@ export function ExportPanel({
           return (
             <div
               key={fmt.id}
-              className={`flex flex-col justify-between rounded-xl border bg-white p-6 transition-colors ${
-                isCurrent ? 'border-[#1E3A8A]/50' : 'border-[#E2DFD8]'
+              className={`flex flex-col justify-between rounded-xl border bg-white dark:bg-[#1A1C22] p-6 transition-colors ${
+                isCurrent
+                  ? 'border-[#1E3A8A]/60 dark:border-[#60A5FA]/70'
+                  : 'border-[#E2DFD8] dark:border-[#2A2C34]'
               }`}
             >
               <div>
-                {/* Proportional visual page sheet icon */}
-                <div className="flex h-28 items-center justify-center rounded-lg bg-[#F5F4F0] mb-5">
+                <div className="flex h-28 items-center justify-center rounded-lg bg-[#F5F4F0] dark:bg-[#121316] mb-5">
                   <div
                     className="rounded-[2px] flex flex-col justify-between p-2 transition-colors"
                     style={{
@@ -235,14 +240,11 @@ export function ExportPanel({
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[17px] font-semibold text-[#1C1A18]">{fmt.label}</h2>
-                  <FormatIcon id={fmt.id} className="h-4 w-4 text-[#5F5B54]" />
+                  <h2 className="text-[17px] font-semibold text-[#1C1A18] dark:text-[#ECEAE5]">{fmt.label}</h2>
+                  <FormatIcon id={fmt.id} className="h-4 w-4 text-[#5F5B54] dark:text-[#A3A09A]" />
                 </div>
-                <p className="mt-1 font-mono text-[12px] text-[#5F5B54] tabular-nums">
+                <p className="mt-1 font-mono text-[12px] text-[#5F5B54] dark:text-[#A3A09A] tabular-nums">
                   {fmt.widthMm} × {fmt.heightMm} mm · {estPages} pages
-                </p>
-                <p className="mt-2.5 text-[13.5px] leading-[1.55] text-[#5F5B54]">
-                  {fmt.description}
                 </p>
               </div>
 
@@ -250,7 +252,7 @@ export function ExportPanel({
                 <button
                   type="button"
                   onClick={() => onDownloadFormat(fmt.id)}
-                  className="cursor-pointer w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1E3A8A] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#172E6E] transition-colors"
+                  className="cursor-pointer w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#1E3A8A] dark:bg-[#2563EB] px-4 py-2.5 text-[13px] font-medium text-white hover:bg-[#172E6E] dark:hover:bg-[#1D4ED8] transition-colors"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Download {fmt.label} PDF</span>
@@ -264,7 +266,7 @@ export function ExportPanel({
                     });
                     onChangeView('reader');
                   }}
-                  className="cursor-pointer w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#DBD7CE] bg-white px-4 py-2 text-[12.5px] font-medium text-[#1C1A18] hover:bg-[#FAF9F6] transition-colors"
+                  className="cursor-pointer w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#DBD7CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] px-4 py-2 text-[12.5px] font-medium text-[#1C1A18] dark:text-[#ECEAE5] hover:bg-[#FAF9F6] dark:hover:bg-[#252830] transition-colors"
                 >
                   <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Preview in reader</span>
