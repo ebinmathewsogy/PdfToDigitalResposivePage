@@ -1,8 +1,4 @@
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import type { ParsedDocument, TextBlock, TextBlockType } from '@/src/types/document';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface PositionedItem {
   str: string;
@@ -103,6 +99,15 @@ export async function extractPdfToDocument(
   file: File,
   onProgress?: (currentPage: number, totalPages: number) => void
 ): Promise<ParsedDocument> {
+  const [pdfjsLib, workerModule] = await Promise.all([
+    import('pdfjs-dist'),
+    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+  ]);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+    workerModule.default,
+    window.location.href
+  ).href;
+
   const buffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: buffer });
   const pdf = await loadingTask.promise;
