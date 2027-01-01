@@ -19,6 +19,50 @@ function paintPageBackground(
   pdf.rect(0, 0, widthMm, heightMm, 'F');
 }
 
+/**
+ * Recolors white-background equation PNGs to blend seamlessly onto Dark Mode PDF pages.
+ */
+function adaptEquationForDarkPdf(
+  dataUrl: string,
+  bgRgb: [number, number, number],
+  fgRgb: [number, number, number]
+): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width || 300;
+        const h = img.naturalHeight || img.height || 80;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
+          // t=0 for white background -> bgRgb, t=1 for black ink -> fgRgb
+          const t = Math.min(1, Math.max(0, 1 - lum));
+          d[i] = Math.round(bgRgb[0] + (fgRgb[0] - bgRgb[0]) * t);
+          d[i + 1] = Math.round(bgRgb[1] + (fgRgb[1] - bgRgb[1]) * t);
+          d[i + 2] = Math.round(bgRgb[2] + (fgRgb[2] - bgRgb[2]) * t);
+        }
+        ctx.putImageData(imgData, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 function addRunningElements(
   pdf: jsPDF,
   pageIndex: number,
@@ -207,7 +251,11 @@ export async function exportResponsivePdf(
 
       const imgX = marginLeft + (usableWidth - drawW) / 2;
       try {
-        pdf.addImage(block.imageDataUrl, 'PNG', imgX, cursorY, drawW, drawH, undefined, 'FAST');
+        const imgSrc =
+          palette.isDark && isEq
+            ? await adaptEquationForDarkPdf(block.imageDataUrl, palette.pdfBgRgb, palette.pdfTextRgb)
+            : block.imageDataUrl;
+        pdf.addImage(imgSrc, 'PNG', imgX, cursorY, drawW, drawH, undefined, 'FAST');
       } catch {
         // Skip image if jsPDF rejects an unusual data URL
       }
@@ -349,7 +397,8 @@ export async function exportResponsivePdf(
     );
   }
 
-  const fileName = `${slugifyFileName(doc.title)}-${formatId}.pdf`;
+  const themeSuffix = palette.isDark ? '-dark' : '';
+  const fileName = `${slugifyFileName(doc.title)}-${formatId}${themeSuffix}.pdf`;
   pdf.save(fileName);
   return { fileName, pageCount: totalPages };
 }

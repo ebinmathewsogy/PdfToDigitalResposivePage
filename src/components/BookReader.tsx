@@ -31,7 +31,7 @@ import {
   MARGIN_SCALE_FACTORS,
   PAPER_PALETTES,
 } from '@/src/lib/deviceFormats';
-import type { PaginationResult } from '@/src/lib/textPaginator';
+import { paginateDocument, type PaginationResult } from '@/src/lib/textPaginator';
 import type {
   AppThemeMode,
   BookFontFamily,
@@ -56,6 +56,9 @@ interface BookReaderProps {
   onChangePageIndex: (idx: number) => void;
   isFullscreen: boolean;
   onToggleFullscreen: (next: boolean) => void;
+  isManualOverride: boolean;
+  detectedFormat: DeviceFormatId;
+  onResetToDetectedDevice: () => void;
   themeMode: AppThemeMode;
   onToggleTheme: () => void;
 }
@@ -85,18 +88,20 @@ export function BookReader({
   onChangePageIndex,
   isFullscreen,
   onToggleFullscreen,
+  isManualOverride,
+  detectedFormat,
+  onResetToDetectedDevice,
   themeMode,
   onToggleTheme,
 }: BookReaderProps) {
-  const { pages, chapters, paddingPx } = pagination;
   const spec = DEVICE_FORMATS[settings.formatId];
   const palette = PAPER_PALETTES[settings.paperTheme];
 
   const stageRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(1100);
-  const [viewportHeight, setViewportHeight] = useState(
-    typeof window !== 'undefined' ? window.innerHeight : 800
-  );
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1100,
+    height: typeof window !== 'undefined' ? Math.max(320, window.innerHeight - 130) : 640,
+  });
   const [flipState, setFlipState] = useState<FlipState | null>(null);
   const flipTimerRef = useRef<number | null>(null);
   const touchStartXRef = useRef<number | null>(null);
@@ -109,27 +114,30 @@ export function BookReader({
   const chaptersMenuRef = useRef<HTMLDivElement>(null);
   const sizeMenuRef = useRef<HTMLDivElement>(null);
 
-  // Track available horizontal space for responsive scaling
+  // Track exact available stage width & height for fullscreen exact-device fill and responsive scaling
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
     const measure = () => {
-      setContainerWidth(el.clientWidth || 1000);
+      const w = el.clientWidth || window.innerWidth || 1000;
+      const h = el.clientHeight || Math.max(300, window.innerHeight - 130);
+      setStageSize((prev) =>
+        Math.abs(prev.width - w) < 2 && Math.abs(prev.height - h) < 2
+          ? prev
+          : { width: w, height: h }
+      );
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    return () => ro.disconnect();
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [isFullscreen]);
 
-  // Track viewport height for crisp fullscreen & normal scaling
-  useEffect(() => {
-    const handleResize = () => {
-      setViewportHeight(window.innerHeight);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+  const containerWidth = stageSize.width;
 
   // Lock background scroll while in fullscreen book preview
   useEffect(() => {
@@ -168,8 +176,22 @@ export function BookReader({
     };
   }, []);
 
-  // Spread mode only activates when user chooses it AND viewport is wide enough to hold side-by-side comfortably
-  const isSpreadActive = settings.spreadMode && containerWidth >= 680;
+  // When fullscreen preview is showing the user's exact detected device (not manually overridden),
+  // re-paginate directly to the exact screen stage dimensions so the book fills 100% edge-to-edge.
+  const isExactDeviceFill = isFullscreen && !isManualOverride && stageSize.width >= 240 && stageSize.height >= 260;
+
+  const activePagination = useMemo(() => {
+    if (!isExactDeviceFill) return pagination;
+    return paginateDocument(doc, settings, {
+      widthPx: stageSize.width,
+      heightPx: stageSize.height,
+    });
+  }, [isExactDeviceFill, pagination, doc, settings, stageSize.width, stageSize.height]);
+
+  const { pages, chapters, paddingPx, pageWidthPx, pageHeightPx } = activePagination;
+
+  // Spread mode only activates in non-exact-fill mode when user chooses it AND viewport is wide enough
+  const isSpreadActive = !isExactDeviceFill && settings.spreadMode && containerWidth >= 680;
   const pageStep = isSpreadActive ? 2 : 1;
 
   // Snap current index to even boundary in spread mode
@@ -185,21 +207,21 @@ export function BookReader({
     }
   }, [normalizedIndex, currentPageIndex, onChangePageIndex]);
 
-  const naturalBookWidth = isSpreadActive ? spec.pageWidthPx * 2 : spec.pageWidthPx;
-  const naturalBookHeight = spec.pageHeightPx;
+  const naturalBookWidth = isSpreadActive ? pageWidthPx * 2 : pageWidthPx;
+  const naturalBookHeight = pageHeightPx;
 
-  // Scale book smoothly so it fills available reading area cleanly
-  const maxStageWidth = Math.max(240, containerWidth - (isFullscreen ? 112 : 96));
-  const maxStageHeight = isFullscreen
-    ? Math.max(300, viewportHeight - 168)
-    : Math.max(360, Math.min(680, viewportHeight - 280));
+  // Scale book smoothly (1:1 exact fill when matching device fullscreen, or enlarged proportion preview otherwise)
   const scale = useMemo(() => {
-    const wPad = containerWidth < 640 ? 24 : 0;
-    const wScale = (containerWidth < 640 ? containerWidth - wPad : maxStageWidth) / naturalBookWidth;
-    const hScale = maxStageHeight / naturalBookHeight;
-    const maxScale = isFullscreen ? 1.35 : 1;
+    if (isExactDeviceFill) return 1;
+    const maxW = containerWidth < 640 ? Math.max(240, containerWidth - 20) : Math.max(240, containerWidth - 112);
+    const maxH = isFullscreen
+      ? Math.max(260, stageSize.height - 24)
+      : Math.max(360, Math.min(680, (typeof window !== 'undefined' ? window.innerHeight : 800) - 280));
+    const wScale = maxW / naturalBookWidth;
+    const hScale = maxH / naturalBookHeight;
+    const maxScale = isFullscreen ? 2.2 : 1;
     return Math.min(maxScale, Math.max(0.32, Math.min(wScale, hScale)));
-  }, [containerWidth, maxStageWidth, maxStageHeight, naturalBookWidth, naturalBookHeight, isFullscreen]);
+  }, [isExactDeviceFill, containerWidth, stageSize.height, naturalBookWidth, naturalBookHeight, isFullscreen]);
 
   const canGoPrev = normalizedIndex > 0;
   const canGoNext = isSpreadActive
@@ -226,7 +248,7 @@ export function BookReader({
         return;
       }
 
-      const durationMs = isSpreadActive ? 1200 : 950;
+      const durationMs = isSpreadActive ? 2000 : 1800;
       setFlipState({
         direction,
         fromIndex: normalizedIndex,
@@ -367,13 +389,13 @@ export function BookReader({
     <main
       className={
         isFullscreen
-          ? 'fixed inset-0 z-50 flex flex-col bg-[#F5F4F0] dark:bg-[#121316] px-3 sm:px-6 py-3 anim-page-enter overflow-hidden'
+          ? 'fixed inset-0 z-50 flex flex-col bg-[#F5F4F0] dark:bg-[#121316] anim-page-enter overflow-hidden'
           : 'mx-auto max-w-[1320px] px-4 sm:px-8 pt-4 pb-10 anim-page-enter'
       }
     >
       {/* Fullscreen Top Control Bar: Exit · Change Size · Convert to PDF */}
       {isFullscreen ? (
-        <div className="flex items-center justify-between gap-2 sm:gap-4 pb-2.5 border-b border-[#E2DFD8] dark:border-[#2A2C34] shrink-0">
+        <div className="flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-5 py-2.5 border-b border-[#E2DFD8] dark:border-[#2A2C34] bg-[#F5F4F0] dark:bg-[#121316] shrink-0 z-30">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -427,9 +449,30 @@ export function BookReader({
               </button>
 
               {showSizePicker && (
-                <div className="absolute right-0 mt-2 w-56 rounded-xl border border-[#DDD8CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] p-1.5 shadow-xl z-50 anim-soft-fade">
+                <div className="absolute right-0 mt-2 w-60 rounded-xl border border-[#DDD8CE] dark:border-[#343742] bg-white dark:bg-[#1C1E24] p-1.5 shadow-xl z-50 anim-soft-fade">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFlipState(null);
+                      onResetToDetectedDevice();
+                      setShowSizePicker(false);
+                    }}
+                    className={`cursor-pointer w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[13px] mb-1 border-b border-[#ECE8E0] dark:border-[#2E313B] transition-colors ${
+                      !isManualOverride
+                        ? 'bg-[#EFF4FF] dark:bg-[#1E2A45] text-[#1E3A8A] dark:text-[#93C5FD] font-semibold'
+                        : 'text-[#1C1A18] dark:text-[#ECEAE5] hover:bg-[#F5F4F0] dark:hover:bg-[#252830]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <FormatIcon id={detectedFormat} className="h-3.5 w-3.5 shrink-0" />
+                      <span>Exact Screen</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-[#5F5B54] dark:text-[#A3A09A] tabular-nums">
+                      {DEVICE_FORMATS[detectedFormat].label}
+                    </span>
+                  </button>
                   {DEVICE_FORMAT_LIST.map((fmt) => {
-                    const active = fmt.id === settings.formatId;
+                    const active = isManualOverride && fmt.id === settings.formatId;
                     return (
                       <button
                         key={fmt.id}
@@ -799,7 +842,11 @@ export function BookReader({
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         className={`relative flex items-center justify-center select-none ${
-          isFullscreen ? 'flex-1 min-h-0 py-3 sm:py-5' : 'py-8 sm:py-10 min-h-[420px]'
+          isExactDeviceFill
+            ? 'flex-1 min-h-0 w-full p-0 overflow-hidden'
+            : isFullscreen
+              ? 'flex-1 min-h-0 w-full py-3 px-2 sm:px-6 overflow-hidden'
+              : 'py-8 sm:py-10 min-h-[420px]'
         }`}
       >
         {/* Previous Page Button (left side on desktop) */}
@@ -808,10 +855,12 @@ export function BookReader({
           onClick={() => triggerTurn('backward')}
           disabled={!canGoPrev || Boolean(flipState)}
           aria-label="Previous page"
-          className={`hidden sm:flex cursor-pointer absolute left-0 lg:left-2 z-20 h-11 w-11 items-center justify-center rounded-full border border-[#DBD7CE] dark:border-[#343742] bg-white/95 dark:bg-[#1C1E24]/95 text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
+          className={`hidden sm:flex cursor-pointer absolute ${
+            isExactDeviceFill ? 'left-3' : 'left-0 lg:left-2'
+          } z-20 h-11 w-11 items-center justify-center rounded-full border border-[#DBD7CE] dark:border-[#343742] bg-white/90 dark:bg-[#1C1E24]/90 text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
             canGoPrev
-              ? 'hover:bg-white dark:hover:bg-[#252830] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] dark:hover:text-[#93C5FD]'
-              : 'opacity-30 cursor-not-allowed'
+              ? 'opacity-80 hover:opacity-100 hover:bg-white dark:hover:bg-[#252830] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] dark:hover:text-[#93C5FD]'
+              : 'opacity-25 cursor-not-allowed'
           }`}
         >
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
@@ -856,31 +905,36 @@ export function BookReader({
                 );
               })}
 
-            {/* Physical Stacked Page Edges (Right side) */}
-            {Array.from({ length: rightEdgeLayers }).map((_, i) => {
-              const offset = (i + 1) * 2.5;
-              return (
-                <div
-                  key={`re-${i}`}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-[2px] bottom-[2px] rounded-r-[2px]"
-                  style={{
-                    right: `-${offset}px`,
-                    width: `${isSpreadActive ? naturalBookWidth / 2 : naturalBookWidth}px`,
-                    backgroundColor: palette.pageEdge,
-                    borderRight: `1px solid ${palette.pageRule}`,
-                    borderTop: `1px solid ${palette.pageRule}`,
-                    borderBottom: `1px solid ${palette.pageRule}`,
-                    zIndex: -1 - i,
-                  }}
-                />
-              );
-            })}
+            {/* Physical Stacked Page Edges (Right side — hidden during edge-to-edge exact device fill) */}
+            {!isExactDeviceFill &&
+              Array.from({ length: rightEdgeLayers }).map((_, i) => {
+                const offset = (i + 1) * 2.5;
+                return (
+                  <div
+                    key={`re-${i}`}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-[2px] bottom-[2px] rounded-r-[2px]"
+                    style={{
+                      right: `-${offset}px`,
+                      width: `${isSpreadActive ? naturalBookWidth / 2 : naturalBookWidth}px`,
+                      backgroundColor: palette.pageEdge,
+                      borderRight: `1px solid ${palette.pageRule}`,
+                      borderTop: `1px solid ${palette.pageRule}`,
+                      borderBottom: `1px solid ${palette.pageRule}`,
+                      zIndex: -1 - i,
+                    }}
+                  />
+                );
+              })}
 
             {/* Main Open Book or Single Page Volume */}
             <div
-              className={`relative flex rounded-[3px] ${
-                palette.isDark ? 'book-elevation-dark' : 'book-elevation'
+              className={`relative flex ${
+                isExactDeviceFill
+                  ? 'rounded-none'
+                  : palette.isDark
+                    ? 'rounded-[3px] book-elevation-dark'
+                    : 'rounded-[3px] book-elevation'
               }`}
               style={{
                 width: `${naturalBookWidth}px`,
@@ -897,8 +951,8 @@ export function BookReader({
                       totalPages={pages.length}
                       settings={settings}
                       paddingPx={paddingPx}
-                      widthPx={spec.pageWidthPx}
-                      heightPx={spec.pageHeightPx}
+                      widthPx={pageWidthPx}
+                      heightPx={pageHeightPx}
                       side="left"
                     />
                     {flipState?.direction === 'backward' && (
@@ -927,8 +981,8 @@ export function BookReader({
                       totalPages={pages.length}
                       settings={settings}
                       paddingPx={paddingPx}
-                      widthPx={spec.pageWidthPx}
-                      heightPx={spec.pageHeightPx}
+                      widthPx={pageWidthPx}
+                      heightPx={pageHeightPx}
                       side="right"
                     />
                     {flipState?.direction === 'forward' && (
@@ -944,9 +998,9 @@ export function BookReader({
                     <div
                       className="flip-leaf anim-flip-forward-spread pointer-events-none absolute top-0 z-20"
                       style={{
-                        left: `${spec.pageWidthPx}px`,
-                        width: `${spec.pageWidthPx}px`,
-                        height: `${spec.pageHeightPx}px`,
+                        left: `${pageWidthPx}px`,
+                        width: `${pageWidthPx}px`,
+                        height: `${pageHeightPx}px`,
                       }}
                     >
                       {/* Front face: outgoing right page */}
@@ -956,8 +1010,8 @@ export function BookReader({
                           totalPages={pages.length}
                           settings={settings}
                           paddingPx={paddingPx}
-                          widthPx={spec.pageWidthPx}
-                          heightPx={spec.pageHeightPx}
+                          widthPx={pageWidthPx}
+                          heightPx={pageHeightPx}
                           side="right"
                         />
                         <div className="absolute inset-0 bg-gradient-to-l from-black/25 via-black/10 to-transparent anim-flip-shadow" />
@@ -969,8 +1023,8 @@ export function BookReader({
                           totalPages={pages.length}
                           settings={settings}
                           paddingPx={paddingPx}
-                          widthPx={spec.pageWidthPx}
-                          heightPx={spec.pageHeightPx}
+                          widthPx={pageWidthPx}
+                          heightPx={pageHeightPx}
                           side="left"
                         />
                         <div className="absolute inset-0 bg-gradient-to-r from-black/20 via-black/8 to-transparent anim-flip-shadow" />
@@ -984,8 +1038,8 @@ export function BookReader({
                       className="flip-leaf anim-flip-backward-spread pointer-events-none absolute top-0 z-20"
                       style={{
                         left: '0px',
-                        width: `${spec.pageWidthPx}px`,
-                        height: `${spec.pageHeightPx}px`,
+                        width: `${pageWidthPx}px`,
+                        height: `${pageHeightPx}px`,
                       }}
                     >
                       {/* Front face: outgoing left page */}
@@ -995,8 +1049,8 @@ export function BookReader({
                           totalPages={pages.length}
                           settings={settings}
                           paddingPx={paddingPx}
-                          widthPx={spec.pageWidthPx}
-                          heightPx={spec.pageHeightPx}
+                          widthPx={pageWidthPx}
+                          heightPx={pageHeightPx}
                           side="left"
                         />
                         <div className="absolute inset-0 bg-gradient-to-r from-black/25 via-black/10 to-transparent anim-flip-shadow" />
@@ -1008,8 +1062,8 @@ export function BookReader({
                           totalPages={pages.length}
                           settings={settings}
                           paddingPx={paddingPx}
-                          widthPx={spec.pageWidthPx}
-                          heightPx={spec.pageHeightPx}
+                          widthPx={pageWidthPx}
+                          heightPx={pageHeightPx}
                           side="right"
                         />
                         <div className="absolute inset-0 bg-gradient-to-l from-black/20 via-black/8 to-transparent anim-flip-shadow" />
@@ -1020,14 +1074,14 @@ export function BookReader({
               ) : (
                 <>
                   {/* Single Page Static Base */}
-                  <div className="relative overflow-hidden rounded-[3px]">
+                  <div className={`relative overflow-hidden ${isExactDeviceFill ? 'rounded-none' : 'rounded-[3px]'}`}>
                     <PageSheet
                       page={singleBasePage}
                       totalPages={pages.length}
                       settings={settings}
                       paddingPx={paddingPx}
-                      widthPx={spec.pageWidthPx}
-                      heightPx={spec.pageHeightPx}
+                      widthPx={pageWidthPx}
+                      heightPx={pageHeightPx}
                       side="single"
                     />
                   </div>
@@ -1035,8 +1089,12 @@ export function BookReader({
                   {/* Single Page Animated Turning Leaf */}
                   {flipState && !flipState.isSpread && (
                     <div
-                      className={`pointer-events-none absolute inset-0 z-20 overflow-hidden rounded-[3px] ${
-                        palette.isDark ? 'book-elevation-dark' : 'book-elevation'
+                      className={`pointer-events-none absolute inset-0 z-20 overflow-hidden ${
+                        isExactDeviceFill
+                          ? 'rounded-none shadow-lg'
+                          : palette.isDark
+                            ? 'rounded-[3px] book-elevation-dark'
+                            : 'rounded-[3px] book-elevation'
                       } ${
                         flipState.direction === 'forward'
                           ? 'anim-flip-forward-single'
@@ -1048,8 +1106,8 @@ export function BookReader({
                         totalPages={pages.length}
                         settings={settings}
                         paddingPx={paddingPx}
-                        widthPx={spec.pageWidthPx}
-                        heightPx={spec.pageHeightPx}
+                        widthPx={pageWidthPx}
+                        heightPx={pageHeightPx}
                         side="single"
                       />
                     </div>
@@ -1084,10 +1142,12 @@ export function BookReader({
           onClick={() => triggerTurn('forward')}
           disabled={!canGoNext || Boolean(flipState)}
           aria-label="Next page"
-          className={`hidden sm:flex cursor-pointer absolute right-0 lg:right-2 z-20 h-11 w-11 items-center justify-center rounded-full border border-[#DBD7CE] dark:border-[#343742] bg-white/95 dark:bg-[#1C1E24]/95 text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
+          className={`hidden sm:flex cursor-pointer absolute ${
+            isExactDeviceFill ? 'right-3' : 'right-0 lg:right-2'
+          } z-20 h-11 w-11 items-center justify-center rounded-full border border-[#DBD7CE] dark:border-[#343742] bg-white/90 dark:bg-[#1C1E24]/90 text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] ${
             canGoNext
-              ? 'hover:bg-white dark:hover:bg-[#252830] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] dark:hover:text-[#93C5FD]'
-              : 'opacity-30 cursor-not-allowed'
+              ? 'opacity-80 hover:opacity-100 hover:bg-white dark:hover:bg-[#252830] hover:border-[#1E3A8A]/50 hover:text-[#1E3A8A] dark:hover:text-[#93C5FD]'
+              : 'opacity-25 cursor-not-allowed'
           }`}
         >
           <ChevronRight className="h-5 w-5" aria-hidden="true" />
@@ -1095,7 +1155,14 @@ export function BookReader({
       </div>
 
       {/* Scrubber & Bottom Navigation Bar */}
-      <div className="mx-auto w-full max-w-[780px] pt-2 shrink-0">
+      <div
+        className={
+          isFullscreen
+            ? 'w-full px-3 sm:px-6 py-2 border-t border-[#E2DFD8] dark:border-[#2A2C34] bg-[#F5F4F0] dark:bg-[#121316] shrink-0 z-30'
+            : 'mx-auto w-full max-w-[780px] pt-2 shrink-0'
+        }
+      >
+        <div className={isFullscreen ? 'mx-auto max-w-[780px]' : ''}>
         <div className="flex items-center gap-4">
           <button
             type="button"
@@ -1163,6 +1230,7 @@ export function BookReader({
           </button>
         </div>
         )}
+        </div>
       </div>
     </main>
   );

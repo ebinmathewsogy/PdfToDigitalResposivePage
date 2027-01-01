@@ -94,31 +94,60 @@ export interface PaginationResult {
   chapters: ChapterEntry[];
   contentHeightPx: number;
   contentWidthPx: number;
+  pageWidthPx: number;
+  pageHeightPx: number;
   paddingPx: { top: number; right: number; bottom: number; left: number };
 }
 
 /**
  * Deterministically reflows and paginates a ParsedDocument into discrete book pages
- * tailored exactly to the selected device size (Phone, Tablet, Laptop, Mac) and typography.
+ * tailored to the selected device size (Phone, Tablet, Laptop, Mac) or exact fullscreen viewport.
  */
 export function paginateDocument(
   doc: ParsedDocument,
-  settings: BookSettings
+  settings: BookSettings,
+  overridePageSize?: { widthPx: number; heightPx: number }
 ): PaginationResult {
   const spec = DEVICE_FORMATS[settings.formatId];
   const fontScale = FONT_SCALE_FACTORS[settings.fontScale].factor;
   const marginScale = MARGIN_SCALE_FACTORS[settings.marginScale].factor;
 
-  const paddingPx = {
+  const pageWidthPx = overridePageSize
+    ? Math.max(240, Math.round(overridePageSize.widthPx))
+    : spec.pageWidthPx;
+  const pageHeightPx = overridePageSize
+    ? Math.max(280, Math.round(overridePageSize.heightPx))
+    : spec.pageHeightPx;
+
+  let paddingPx = {
     top: Math.round(spec.basePaddingPx.top * (0.85 + (marginScale - 1) * 0.55)),
     right: Math.round(spec.basePaddingPx.right * marginScale),
     bottom: Math.round(spec.basePaddingPx.bottom * (0.85 + (marginScale - 1) * 0.55)),
     left: Math.round(spec.basePaddingPx.left * marginScale),
   };
 
+  if (overridePageSize) {
+    // Keep reading lines comfortable on wide screens while the page itself fills 100% of the device screen
+    const targetMeasure = Math.min(pageWidthPx - 40, Math.max(540, Math.round(spec.baseReaderFontPx * fontScale * 44)));
+    const sidePad =
+      pageWidthPx > 760
+        ? Math.max(Math.round(spec.basePaddingPx.left * marginScale), Math.round((pageWidthPx - targetMeasure) / 2))
+        : Math.max(18, Math.round(pageWidthPx * 0.065 * marginScale));
+    const vertPad =
+      pageHeightPx < 560
+        ? Math.max(22, Math.round(pageHeightPx * 0.05))
+        : Math.max(28, Math.round(spec.basePaddingPx.top * (0.82 + (marginScale - 1) * 0.45)));
+    paddingPx = {
+      top: vertPad,
+      right: sidePad,
+      bottom: vertPad,
+      left: sidePad,
+    };
+  }
+
   // Slight width safety cushion (-3px) ensures zero subpixel right/bottom overflow across browsers
-  const contentWidthPx = Math.max(120, spec.pageWidthPx - paddingPx.left - paddingPx.right - 3);
-  const contentHeightPx = Math.max(120, spec.pageHeightPx - paddingPx.top - paddingPx.bottom);
+  const contentWidthPx = Math.max(120, pageWidthPx - paddingPx.left - paddingPx.right - 3);
+  const contentHeightPx = Math.max(120, pageHeightPx - paddingPx.top - paddingPx.bottom);
 
   const bodyFontSize = Math.round(spec.baseReaderFontPx * fontScale * 10) / 10;
   const bodyLineHeight = Math.round(bodyFontSize * (spec.id === 'phone' ? 1.56 : 1.62) * 10) / 10;
@@ -350,6 +379,8 @@ export function paginateDocument(
     chapters,
     contentHeightPx,
     contentWidthPx,
+    pageWidthPx,
+    pageHeightPx,
     paddingPx,
   };
 }

@@ -169,12 +169,21 @@ export default function App() {
     }, 3200);
   }, []);
 
-  const updateSettings = useCallback((patch: Partial<BookSettings>) => {
-    if (patch.formatId) {
-      setIsManualOverride(true);
-    }
-    setSettings((prev) => ({ ...prev, ...patch }));
-  }, []);
+  const updateSettings = useCallback(
+    (patch: Partial<BookSettings>) => {
+      if (patch.formatId) {
+        setIsManualOverride(true);
+      }
+      // If user explicitly picks a light paper tone while in Dark Mode, switch app theme to light
+      if (patch.paperTheme === 'white' || patch.paperTheme === 'paper') {
+        setThemeMode('light');
+      } else if (patch.paperTheme === 'night') {
+        setThemeMode('dark');
+      }
+      setSettings((prev) => ({ ...prev, ...patch }));
+    },
+    []
+  );
 
   const handleToggleTheme = useCallback(() => {
     setThemeMode((prev) => {
@@ -198,6 +207,17 @@ export default function App() {
       ...prev,
       formatId: id,
       spreadMode: id === 'phone' ? false : prev.spreadMode,
+    }));
+  }, []);
+
+  const handleResetToDetectedDevice = useCallback(() => {
+    const detected = detectUserDevice();
+    setDetectedFormat(detected.formatId);
+    setIsManualOverride(false);
+    setSettings((prev) => ({
+      ...prev,
+      formatId: detected.formatId,
+      spreadMode: false,
     }));
   }, []);
 
@@ -328,42 +348,54 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  // Keep book preview and exported PDF guaranteed in Dark Mode whenever app theme is dark
+  const effectiveSettings = useMemo<BookSettings>(() => {
+    if (themeMode === 'dark') {
+      return { ...settings, paperTheme: 'night' };
+    }
+    return settings.paperTheme === 'night'
+      ? { ...settings, paperTheme: 'paper' }
+      : settings;
+  }, [settings, themeMode]);
+
   const handleDownloadFormat = useCallback(
     (formatId: DeviceFormatId) => {
       if (!activeDoc) return;
       void (async () => {
         try {
-          const result = await exportResponsivePdf(activeDoc, settings, formatId);
+          const result = await exportResponsivePdf(activeDoc, effectiveSettings, formatId);
           const label = DEVICE_FORMATS[formatId].label;
-          showToast(`Downloaded ${result.fileName} (${label} · ${result.pageCount} pages).`);
+          const modeLabel = themeMode === 'dark' ? ' · Dark' : '';
+          showToast(`Downloaded ${result.fileName} (${label}${modeLabel} · ${result.pageCount} pages).`);
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'PDF generation failed.';
           showToast(msg);
         }
       })();
     },
-    [activeDoc, settings, showToast]
+    [activeDoc, effectiveSettings, themeMode, showToast]
   );
 
   const handleDownloadAll = useCallback(() => {
     if (!activeDoc) return;
     DEVICE_FORMAT_LIST.forEach((fmt, idx) => {
       window.setTimeout(() => {
-        void exportResponsivePdf(activeDoc, settings, fmt.id).catch(() => {
+        void exportResponsivePdf(activeDoc, effectiveSettings, fmt.id).catch(() => {
           // Continue exporting remaining formats
         });
       }, idx * 280);
     });
-    showToast('Downloading Phone, Tablet, Laptop, and Mac PDF editions.');
-  }, [activeDoc, settings, showToast]);
+    const modeLabel = themeMode === 'dark' ? ' (Dark Mode)' : '';
+    showToast(`Downloading Phone, Tablet, Laptop, and Mac PDF editions${modeLabel}.`);
+  }, [activeDoc, effectiveSettings, themeMode, showToast]);
 
   // Reflow active document into exact book pages for the chosen device size & typography
   const pagination = useMemo(() => {
     if (!activeDoc) return null;
-    return paginateDocument(activeDoc, settings);
-  }, [activeDoc, settings]);
+    return paginateDocument(activeDoc, effectiveSettings);
+  }, [activeDoc, effectiveSettings]);
 
-  const activeFormatSpec = DEVICE_FORMATS[settings.formatId];
+  const activeFormatSpec = DEVICE_FORMATS[effectiveSettings.formatId];
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F5F4F0] dark:bg-[#121316] text-[#1C1A18] dark:text-[#ECEAE5] transition-colors">
@@ -462,7 +494,7 @@ export default function App() {
           <BookReader
             doc={activeDoc}
             pagination={pagination}
-            settings={settings}
+            settings={effectiveSettings}
             onUpdateSettings={updateSettings}
             onDownloadFormat={handleDownloadFormat}
             onChangeView={handleChangeView}
@@ -470,6 +502,9 @@ export default function App() {
             onChangePageIndex={setCurrentPageIndex}
             isFullscreen={isReaderFullscreen}
             onToggleFullscreen={setIsReaderFullscreen}
+            isManualOverride={isManualOverride}
+            detectedFormat={detectedFormat}
+            onResetToDetectedDevice={handleResetToDetectedDevice}
             themeMode={themeMode}
             onToggleTheme={handleToggleTheme}
           />
@@ -483,7 +518,7 @@ export default function App() {
         ) : (
           <ExportPanel
             doc={activeDoc}
-            settings={settings}
+            settings={effectiveSettings}
             onUpdateSettings={updateSettings}
             onDownloadFormat={handleDownloadFormat}
             onDownloadAll={handleDownloadAll}

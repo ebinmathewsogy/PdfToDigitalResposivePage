@@ -97,13 +97,13 @@
   }
 }
 
-/* Single-page forward turn (hinged on left spine edge, flips out cleanly) */
+/* Single-page forward turn (hinged on left spine edge, flips out slowly and smoothly) */
 @keyframes flipForwardSingle {
   0% {
     transform: rotateY(0deg);
     opacity: 1;
   }
-  45% {
+  58% {
     opacity: 1;
   }
   100% {
@@ -163,30 +163,30 @@
 
 .anim-flip-forward-spread {
   transform-origin: left center;
-  animation: flipForwardSpread 1200ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
+  animation: flipForwardSpread 2000ms cubic-bezier(0.4, 0.02, 0.25, 1) forwards;
 }
 
 .anim-flip-backward-spread {
   transform-origin: right center;
-  animation: flipBackwardSpread 1200ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
+  animation: flipBackwardSpread 2000ms cubic-bezier(0.4, 0.02, 0.25, 1) forwards;
 }
 
 .anim-flip-forward-single {
   transform-origin: left center;
-  animation: flipForwardSingle 950ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
+  animation: flipForwardSingle 1800ms cubic-bezier(0.4, 0.02, 0.25, 1) forwards;
 }
 
 .anim-flip-backward-single {
   transform-origin: left center;
-  animation: flipBackwardSingle 950ms cubic-bezier(0.26, 0.78, 0.32, 1) forwards;
+  animation: flipBackwardSingle 1800ms cubic-bezier(0.32, 0.72, 0.25, 1) forwards;
 }
 
 .anim-flip-shadow {
-  animation: flipShadowFade 1200ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
+  animation: flipShadowFade 2000ms cubic-bezier(0.4, 0.02, 0.25, 1) forwards;
 }
 
 .anim-underlying-reveal {
-  animation: flipUnderlyingReveal 1200ms cubic-bezier(0.37, 0.01, 0.25, 1) forwards;
+  animation: flipUnderlyingReveal 2000ms cubic-bezier(0.4, 0.02, 0.25, 1) forwards;
 }
 
 .anim-soft-fade {
