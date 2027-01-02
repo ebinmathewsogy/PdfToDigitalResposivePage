@@ -28,8 +28,8 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
             alignItems: 'center',
             justifyContent: 'center',
             padding: '24px',
-            backgroundColor: '#F5F4F0',
-            color: '#1C1A18',
+            backgroundColor: '#F4F1EA',
+            color: '#1B1815',
             fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
           }}
         >
@@ -37,16 +37,16 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
             style={{
               maxWidth: '460px',
               width: '100%',
-              backgroundColor: '#FFFFFF',
-              border: '1px solid #E2DFD8',
-              borderRadius: '12px',
+              backgroundColor: '#FAF8F3',
+              border: '1px solid #C8BFB0',
+              borderRadius: '3px',
               padding: '28px',
             }}
           >
             <h1 style={{ fontSize: '20px', fontWeight: 600, margin: '0 0 8px' }}>
               Something went wrong
             </h1>
-            <p style={{ fontSize: '14px', lineHeight: 1.6, color: '#5F5B54', margin: '0 0 18px' }}>
+            <p style={{ fontSize: '14px', lineHeight: 1.6, color: '#625B52', margin: '0 0 18px' }}>
               {this.state.error.message || 'An unexpected error prevented the page from loading.'}
             </p>
             <button
@@ -54,10 +54,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryStat
               onClick={() => window.location.reload()}
               style={{
                 cursor: 'pointer',
-                backgroundColor: '#1E3A8A',
-                color: '#FFFFFF',
+                backgroundColor: '#1B1815',
+                color: '#FAF8F3',
                 border: 'none',
-                borderRadius: '8px',
+                borderRadius: '3px',
                 padding: '10px 18px',
                 fontSize: '13.5px',
                 fontWeight: 500,

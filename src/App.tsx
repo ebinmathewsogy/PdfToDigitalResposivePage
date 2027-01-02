@@ -398,7 +398,7 @@ export default function App() {
   const activeFormatSpec = DEVICE_FORMATS[effectiveSettings.formatId];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F4F0] dark:bg-[#121316] text-[#1C1A18] dark:text-[#ECEAE5] transition-colors">
+    <div className="min-h-screen flex flex-col bg-[#F4F1EA] dark:bg-[#141210] text-[#1B1815] dark:text-[#EDE7DC] transition-colors">
       {/* Hidden native document picker (PDF, scanned PDF, Word, text) */}
       <input
         ref={fileInputRef}
@@ -423,7 +423,7 @@ export default function App() {
 
       {/* Mobile workspace tabs (static, scrolls naturally below sticky header) */}
       {activeDoc && (
-        <div className="md:hidden border-b border-[#E2DFD8] dark:border-[#2A2C34] bg-[#FAF9F6] dark:bg-[#16181D] transition-colors">
+        <div className="md:hidden border-b border-[#D8D1C4] dark:border-[#2C2722] bg-[#FAF8F3] dark:bg-[#191613] transition-colors">
           <nav
             aria-label="Mobile workspace navigation"
             className="mx-auto flex max-w-[1320px] items-center gap-1 px-4 py-2 overflow-x-auto"
@@ -431,10 +431,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleChangeView('reader')}
-              className={`cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+              className={`cursor-pointer rounded-[2px] px-3 py-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors border-b ${
                 viewMode === 'reader'
-                  ? 'bg-white dark:bg-[#2A2D36] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
-                  : 'text-[#5F5B54] dark:text-[#A3A09A]'
+                  ? 'border-[#8B2E1B] dark:border-[#D47254] text-[#1B1815] dark:text-[#EDE7DC]'
+                  : 'border-transparent text-[#625B52] dark:text-[#A49B8F]'
               }`}
             >
               Book Reader
@@ -442,10 +442,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleChangeView('editor')}
-              className={`cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+              className={`cursor-pointer rounded-[2px] px-3 py-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors border-b ${
                 viewMode === 'editor'
-                  ? 'bg-white dark:bg-[#2A2D36] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
-                  : 'text-[#5F5B54] dark:text-[#A3A09A]'
+                  ? 'border-[#8B2E1B] dark:border-[#D47254] text-[#1B1815] dark:text-[#EDE7DC]'
+                  : 'border-transparent text-[#625B52] dark:text-[#A49B8F]'
               }`}
             >
               Text Editor
@@ -453,10 +453,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleChangeView('formats')}
-              className={`cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+              className={`cursor-pointer rounded-[2px] px-3 py-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors border-b ${
                 viewMode === 'formats'
-                  ? 'bg-white dark:bg-[#2A2D36] text-[#1C1A18] dark:text-[#ECEAE5] shadow-sm'
-                  : 'text-[#5F5B54] dark:text-[#A3A09A]'
+                  ? 'border-[#8B2E1B] dark:border-[#D47254] text-[#1B1815] dark:text-[#EDE7DC]'
+                  : 'border-transparent text-[#625B52] dark:text-[#A49B8F]'
               }`}
             >
               Change Size
@@ -464,9 +464,16 @@ export default function App() {
             <button
               type="button"
               onClick={triggerUpload}
-              className="cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-medium text-[#5F5B54] dark:text-[#A3A09A] whitespace-nowrap shrink-0"
+              className="cursor-pointer rounded-[2px] px-3 py-1.5 text-[13px] font-medium text-[#625B52] dark:text-[#A49B8F] whitespace-nowrap shrink-0"
             >
-              New File
+              Add New
+            </button>
+            <button
+              type="button"
+              onClick={handleReturnHome}
+              className="cursor-pointer rounded-[2px] px-3 py-1.5 text-[13px] font-medium text-[#625B52] dark:text-[#A49B8F] whitespace-nowrap shrink-0"
+            >
+              Try Another
             </button>
           </nav>
         </div>
@@ -507,6 +514,8 @@ export default function App() {
             onResetToDetectedDevice={handleResetToDetectedDevice}
             themeMode={themeMode}
             onToggleTheme={handleToggleTheme}
+            onTriggerUpload={triggerUpload}
+            onReturnHome={handleReturnHome}
           />
         ) : viewMode === 'editor' ? (
           <TextEditor
@@ -528,12 +537,14 @@ export default function App() {
         )}
       </div>
 
-      {/* Quiet Footer */}
-      <footer className="border-t border-[#E2DFD8] dark:border-[#2A2C34] bg-[#F5F4F0] dark:bg-[#121316] py-6 transition-colors">
-        <div className="mx-auto flex max-w-[1320px] flex-col sm:flex-row items-center justify-between gap-2 px-5 sm:px-8 text-[12.5px] text-[#5F5B54] dark:text-[#A3A09A]">
-          <span className="font-serif text-[14px] text-[#1C1A18] dark:text-[#ECEAE5]">Folio</span>
-          <span className="font-mono tabular-nums">
-            Phone · Tablet · Laptop · Mac
+      {/* Quiet editorial colophon footer */}
+      <footer className="border-t border-[#D8D1C4] dark:border-[#2C2722] bg-[#F4F1EA] dark:bg-[#141210] py-7 transition-colors">
+        <div className="mx-auto flex max-w-[1320px] flex-col sm:flex-row items-center justify-between gap-2 px-5 sm:px-8 text-[12.5px] text-[#625B52] dark:text-[#A49B8F]">
+          <span className="font-serif text-[16px] font-semibold text-[#1B1815] dark:text-[#EDE7DC]">
+            Folio<span className="text-[#8B2E1B] dark:text-[#D47254]">.</span>
+          </span>
+          <span className="font-serif italic text-[13px]">
+            Set for Phone, Tablet, Laptop, and Mac
           </span>
         </div>
       </footer>
@@ -543,7 +554,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-[#1C1A18] dark:bg-[#ECEAE5] px-4 py-2.5 text-[13px] font-medium text-white dark:text-[#121316] shadow-lg anim-soft-fade whitespace-nowrap max-w-[92vw] truncate"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-[3px] bg-[#1B1815] dark:bg-[#EDE7DC] px-4 py-2.5 text-[13px] font-medium text-[#F4F1EA] dark:text-[#141210] shadow-lg anim-soft-fade whitespace-nowrap max-w-[92vw] truncate"
         >
           {toast}
         </div>
